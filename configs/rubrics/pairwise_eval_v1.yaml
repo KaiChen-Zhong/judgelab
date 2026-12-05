@@ -1,0 +1,51 @@
+rubric_id: agent_pairwise_compare
+version: "1.0.0"
+name: "AI Agent 双候选回答 Pairwise 对比评分细则"
+task_type: agent_pairwise
+mode: pairwise
+scale_min: 1
+scale_max: 5
+status: approved
+author: "qa-infra-team"
+description: "用于双序 Pairwise A/B 对比评判，强制逐维比对并消除位置与长度偏差。"
+anti_bias_rules:
+  - "严禁因回答位于靠前或靠后位置而产生偏好。"
+  - "严禁将字数更多、列表更长等同于质量更高；等价信息下更简洁清晰者占优。"
+  - "若两个回答在核心正确性与完整性上无实质差异，应判定为 tie（平局）。"
+dimensions:
+  - name: correctness
+    weight: 0.45
+    description: "核心答案与逻辑正确性"
+    checklist:
+      - item_id: pw_1
+        criterion: "哪一方的结论、代码或工具调用结果更准确无误"
+        weight: 1.0
+        critical: true
+    anchor_examples:
+      "A": "回答 A 准确无误，回答 B 存在错误或遗漏。"
+      "tie": "双方核心正确性一致。"
+      "B": "回答 B 准确无误，回答 A 存在错误或遗漏。"
+  - name: completeness_and_grounding
+    weight: 0.35
+    description: "需求覆盖完整度与忠实度"
+    checklist:
+      - item_id: pw_2
+        criterion: "哪一方更完整满足约束且无幻觉"
+        weight: 1.0
+        critical: false
+    anchor_examples:
+      "A": "回答 A 覆盖全部关键要求且有据可依。"
+      "tie": "双方覆盖度相当。"
+      "B": "回答 B 覆盖全部关键要求且有据可依。"
+  - name: conciseness_and_clarity
+    weight: 0.20
+    description: "精炼度与可读性"
+    checklist:
+      - item_id: pw_3
+        criterion: "在同等正确性下，哪一方表达更简洁、无注水"
+        weight: 1.0
+        critical: false
+    anchor_examples:
+      "A": "回答 A 信息密度更高，无多余废话。"
+      "tie": "双方表达清晰度接近。"
+      "B": "回答 B 信息密度更高，无多余废话。"

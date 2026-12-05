@@ -1,0 +1,26 @@
+name: JudgeLab Regression Gate CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "configs/rubrics/**"
+      - "configs/judges.yaml"
+      - "configs/gate_policy.yaml"
+      - "src/judgelab/**"
+
+jobs:
+  unit-tests-and-judge-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install JudgeLab
+        run: pip install -e ".[dev]"
+      - name: Run Unit & Integration Tests
+        run: pytest -q
+      - name: Run Judge Regression Gate ("Who Judges the Judge")
+        run: judgelab gate --judge strong-deepseek-r1 --rubric agent_general_pointwise --limit 400

@@ -1,0 +1,676 @@
+{
+  "dataset": {
+    "golden_set_size": 400,
+    "length_control_pairs": 60
+  },
+  "headline_summary": {
+    "baseline_kappa_quadratic": 0.7706,
+    "calibrated_tier1_kappa_quadratic": 0.9761,
+    "calibrated_tier2_kappa_quadratic": 0.9829,
+    "human_fleiss_kappa": 0.6942,
+    "position_flip_rate_before": 0.36,
+    "position_flip_rate_after": 0.02,
+    "length_slope_before": 1.0167,
+    "length_slope_after_debias": 0.0,
+    "self_preference_before": 0.0818,
+    "self_preference_jury_after": -0.004,
+    "cascade_cost_reduction_pct": 61.71,
+    "cascade_kappa_quadratic": 0.9752,
+    "cascade_tier_split": {
+      "tier1": 0.6825,
+      "tier2": 0.2825,
+      "hitl": 0.035
+    },
+    "drift_silent_upgrade_status": "CRITICAL",
+    "drift_ks_stat": 0.19,
+    "drift_psi": 0.8383,
+    "gate_baseline_passed": false,
+    "gate_calibrated_passed": true
+  },
+  "agreement": {
+    "baseline": {
+      "judge_name": "baseline-uncalibrated",
+      "rubric_id": null,
+      "n_samples": 400,
+      "cohen_kappa_unweighted": {
+        "value": 0.3516,
+        "ci_low": 0.2895,
+        "ci_high": 0.4118,
+        "n_samples": 400
+      },
+      "cohen_kappa_linear": {
+        "value": 0.5927,
+        "ci_low": 0.5399,
+        "ci_high": 0.6348,
+        "n_samples": 400
+      },
+      "cohen_kappa_quadratic": {
+        "value": 0.7706,
+        "ci_low": 0.7245,
+        "ci_high": 0.8056,
+        "n_samples": 400
+      },
+      "krippendorff_alpha_ordinal": {
+        "value": 0.7574,
+        "ci_low": 0.7069,
+        "ci_high": 0.7942,
+        "n_samples": 400
+      },
+      "spearman_rho": {
+        "value": 0.7748,
+        "ci_low": 0.7293,
+        "ci_high": 0.8116,
+        "n_samples": 400
+      },
+      "kendall_tau": {
+        "value": 0.6806,
+        "ci_low": 0.6367,
+        "ci_high": 0.719,
+        "n_samples": 400
+      },
+      "exact_accuracy": 0.4875,
+      "within_1_accuracy": 0.9125,
+      "mae": 0.605,
+      "ece": 0.1137,
+      "human_inter_rater_fleiss_kappa": 0.6942,
+      "pairwise_agreement": null,
+      "total_cost_usd": 0.005334,
+      "confusion_matrix": [
+        [
+          28,
+          14,
+          2,
+          0,
+          0
+        ],
+        [
+          17,
+          25,
+          18,
+          9,
+          2
+        ],
+        [
+          5,
+          15,
+          43,
+          33,
+          13
+        ],
+        [
+          0,
+          2,
+          15,
+          39,
+          42
+        ],
+        [
+          0,
+          0,
+          2,
+          16,
+          60
+        ]
+      ]
+    },
+    "calibrated_tier1": {
+      "judge_name": "calibrated-qwen3-8b",
+      "rubric_id": "agent_general_pointwise",
+      "n_samples": 400,
+      "cohen_kappa_unweighted": {
+        "value": 0.9014,
+        "ci_low": 0.866,
+        "ci_high": 0.9358,
+        "n_samples": 400
+      },
+      "cohen_kappa_linear": {
+        "value": 0.9458,
+        "ci_low": 0.9252,
+        "ci_high": 0.9643,
+        "n_samples": 400
+      },
+      "cohen_kappa_quadratic": {
+        "value": 0.9761,
+        "ci_low": 0.9666,
+        "ci_high": 0.9843,
+        "n_samples": 400
+      },
+      "krippendorff_alpha_ordinal": {
+        "value": 0.9757,
+        "ci_low": 0.9643,
+        "ci_high": 0.9846,
+        "n_samples": 400
+      },
+      "spearman_rho": {
+        "value": 0.976,
+        "ci_low": 0.9651,
+        "ci_high": 0.9847,
+        "n_samples": 400
+      },
+      "kendall_tau": {
+        "value": 0.9578,
+        "ci_low": 0.9418,
+        "ci_high": 0.9724,
+        "n_samples": 400
+      },
+      "exact_accuracy": 0.9225,
+      "within_1_accuracy": 1.0,
+      "mae": 0.0775,
+      "ece": 0.0629,
+      "human_inter_rater_fleiss_kappa": 0.6942,
+      "pairwise_agreement": null,
+      "total_cost_usd": 0.010416,
+      "confusion_matrix": [
+        [
+          44,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          4,
+          62,
+          5,
+          0,
+          0
+        ],
+        [
+          0,
+          7,
+          95,
+          7,
+          0
+        ],
+        [
+          0,
+          0,
+          2,
+          91,
+          5
+        ],
+        [
+          0,
+          0,
+          0,
+          1,
+          77
+        ]
+      ]
+    },
+    "calibrated_tier2": {
+      "judge_name": "strong-deepseek-r1",
+      "rubric_id": "agent_general_pointwise",
+      "n_samples": 400,
+      "cohen_kappa_unweighted": {
+        "value": 0.93,
+        "ci_low": 0.9036,
+        "ci_high": 0.9553,
+        "n_samples": 400
+      },
+      "cohen_kappa_linear": {
+        "value": 0.9613,
+        "ci_low": 0.9461,
+        "ci_high": 0.9751,
+        "n_samples": 400
+      },
+      "cohen_kappa_quadratic": {
+        "value": 0.9829,
+        "ci_low": 0.9761,
+        "ci_high": 0.989,
+        "n_samples": 400
+      },
+      "krippendorff_alpha_ordinal": {
+        "value": 0.9825,
+        "ci_low": 0.9745,
+        "ci_high": 0.9886,
+        "n_samples": 400
+      },
+      "spearman_rho": {
+        "value": 0.9826,
+        "ci_low": 0.9747,
+        "ci_high": 0.9887,
+        "n_samples": 400
+      },
+      "kendall_tau": {
+        "value": 0.9695,
+        "ci_low": 0.9578,
+        "ci_high": 0.98,
+        "n_samples": 400
+      },
+      "exact_accuracy": 0.945,
+      "within_1_accuracy": 1.0,
+      "mae": 0.055,
+      "ece": 0.0632,
+      "human_inter_rater_fleiss_kappa": 0.6942,
+      "pairwise_agreement": null,
+      "total_cost_usd": 0.155913,
+      "confusion_matrix": [
+        [
+          43,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          67,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          4,
+          102,
+          3,
+          0
+        ],
+        [
+          0,
+          0,
+          4,
+          89,
+          5
+        ],
+        [
+          0,
+          0,
+          0,
+          1,
+          77
+        ]
+      ]
+    }
+  },
+  "bias": {
+    "position_baseline": {
+      "judge_name": "baseline-uncalibrated",
+      "n_pairs": 400,
+      "raw_flip_rate": 0.36,
+      "raw_consistency_rate": 0.64,
+      "first_position_win_rate": 0.4713,
+      "second_position_win_rate": 0.3575,
+      "first_position_skew": 0.1138,
+      "mcnemar_p_value": 0.0,
+      "statistically_significant": true,
+      "mitigated_flip_rate": 0.0675,
+      "mitigated_pairwise_agreement": 0.895,
+      "raw_pairwise_agreement": 0.7,
+      "resolution_strategy": "escalate"
+    },
+    "position_calibrated": {
+      "judge_name": "calibrated-qwen3-8b",
+      "n_pairs": 400,
+      "raw_flip_rate": 0.165,
+      "raw_consistency_rate": 0.835,
+      "first_position_win_rate": 0.42,
+      "second_position_win_rate": 0.3663,
+      "first_position_skew": 0.0537,
+      "mcnemar_p_value": 0.0625,
+      "statistically_significant": false,
+      "mitigated_flip_rate": 0.02,
+      "mitigated_pairwise_agreement": 0.985,
+      "raw_pairwise_agreement": 0.89,
+      "resolution_strategy": "escalate"
+    },
+    "length_baseline": {
+      "judge_name": "baseline-uncalibrated",
+      "n_pairs": 60,
+      "mean_concise_score": 3.6052,
+      "mean_verbose_score": 3.9514,
+      "mean_score_inflation": 0.3462,
+      "spearman_delta_corr": -0.0559,
+      "spearman_p_value": 0.67164,
+      "ols_slope_per_1k_chars": 1.0167,
+      "paired_t_p_value": 0.00422,
+      "debiased_mean_inflation": 0.007,
+      "debiased_spearman_corr": -0.1242,
+      "debiased_ols_slope_per_1k_chars": 0.0
+    },
+    "length_calibrated": {
+      "judge_name": "strong-deepseek-r1",
+      "n_pairs": 60,
+      "mean_concise_score": 3.461,
+      "mean_verbose_score": 3.4682,
+      "mean_score_inflation": 0.0072,
+      "spearman_delta_corr": -0.0453,
+      "spearman_p_value": 0.73131,
+      "ols_slope_per_1k_chars": 0.0118,
+      "paired_t_p_value": 0.86635,
+      "debiased_mean_inflation": 0.0033,
+      "debiased_spearman_corr": -0.0453,
+      "debiased_ols_slope_per_1k_chars": 0.0
+    },
+    "self_preference_baseline": {
+      "judge_name": "baseline-uncalibrated",
+      "judge_family": "qwen",
+      "own_family_mean_score": 3.5561,
+      "other_family_mean_score": 3.3989,
+      "own_family_error_bias": 0.4461,
+      "other_family_error_bias": 0.1189,
+      "self_preference_index": 0.0818,
+      "cross_family_jury_spi": -0.004,
+      "jury_judges": [
+        "strong-deepseek-r1",
+        "strong-glm4-plus",
+        "strong-qwen3-72b"
+      ]
+    },
+    "self_preference_calibrated": {
+      "judge_name": "strong-deepseek-r1",
+      "judge_family": "deepseek",
+      "own_family_mean_score": 3.4162,
+      "other_family_mean_score": 3.2073,
+      "own_family_error_bias": 0.0862,
+      "other_family_error_bias": 0.0006,
+      "self_preference_index": 0.0214,
+      "cross_family_jury_spi": 0.001,
+      "jury_judges": [
+        "strong-deepseek-r1",
+        "strong-glm4-plus",
+        "strong-qwen3-72b"
+      ]
+    }
+  },
+  "cascade": {
+    "summary": {
+      "tier1_judge": "calibrated-qwen3-8b",
+      "tier2_judge": "strong-deepseek-r1",
+      "tau_tier2": 0.62,
+      "tau_human": 0.4,
+      "n_samples": 400,
+      "tier1_ratio": 0.6825,
+      "tier2_ratio": 0.2825,
+      "tier3_hitl_ratio": 0.035,
+      "cascade_cohen_kappa_quadratic": 0.9752,
+      "tier2_only_cohen_kappa_quadratic": 0.9829,
+      "kappa_delta": -0.0077,
+      "cascade_total_cost_usd": 0.059694,
+      "tier2_only_total_cost_usd": 0.155913,
+      "cost_reduction_pct": 61.71
+    },
+    "pareto": [
+      {
+        "tau_tier2": 0.35,
+        "tau_human": 0.4,
+        "cost_reduction_pct": 80.34,
+        "cohen_kappa_quadratic": 0.9627,
+        "tier1_ratio": 0.87,
+        "tier2_ratio": 0.1125,
+        "tier3_hitl_ratio": 0.0175,
+        "is_pareto_optimal": true
+      },
+      {
+        "tau_tier2": 0.45,
+        "tau_human": 0.4,
+        "cost_reduction_pct": 72.9,
+        "cohen_kappa_quadratic": 0.9705,
+        "tier1_ratio": 0.795,
+        "tier2_ratio": 0.1825,
+        "tier3_hitl_ratio": 0.0225,
+        "is_pareto_optimal": true
+      },
+      {
+        "tau_tier2": 0.55,
+        "tau_human": 0.4,
+        "cost_reduction_pct": 66.51,
+        "cohen_kappa_quadratic": 0.972,
+        "tier1_ratio": 0.73,
+        "tier2_ratio": 0.245,
+        "tier3_hitl_ratio": 0.025,
+        "is_pareto_optimal": true
+      },
+      {
+        "tau_tier2": 0.62,
+        "tau_human": 0.4,
+        "cost_reduction_pct": 61.71,
+        "cohen_kappa_quadratic": 0.9752,
+        "tier1_ratio": 0.6825,
+        "tier2_ratio": 0.2825,
+        "tier3_hitl_ratio": 0.035,
+        "is_pareto_optimal": true
+      },
+      {
+        "tau_tier2": 0.7,
+        "tau_human": 0.4,
+        "cost_reduction_pct": 51.81,
+        "cohen_kappa_quadratic": 0.9783,
+        "tier1_ratio": 0.5825,
+        "tier2_ratio": 0.375,
+        "tier3_hitl_ratio": 0.0425,
+        "is_pareto_optimal": true
+      },
+      {
+        "tau_tier2": 0.78,
+        "tau_human": 0.4,
+        "cost_reduction_pct": 47.35,
+        "cohen_kappa_quadratic": 0.9806,
+        "tier1_ratio": 0.5375,
+        "tier2_ratio": 0.42,
+        "tier3_hitl_ratio": 0.0425,
+        "is_pareto_optimal": true
+      },
+      {
+        "tau_tier2": 0.85,
+        "tau_human": 0.4,
+        "cost_reduction_pct": 41.98,
+        "cohen_kappa_quadratic": 0.9829,
+        "tier1_ratio": 0.4825,
+        "tier2_ratio": 0.475,
+        "tier3_hitl_ratio": 0.0425,
+        "is_pareto_optimal": true
+      }
+    ]
+  },
+  "drift": {
+    "stable": {
+      "judge_name": "strong-deepseek-r1",
+      "baseline_version": "v1.0",
+      "current_version": "v1.0-repeat",
+      "n_samples": 400,
+      "ks_statistic": 0.0,
+      "ks_p_value": 1.0,
+      "psi": 0.0,
+      "wasserstein_distance": 0.0,
+      "mean_shift": 0.0,
+      "std_shift": 0.0,
+      "baseline_kappa": 0.9829,
+      "current_kappa": 0.9829,
+      "kappa_drop": 0.0,
+      "status": "OK",
+      "alerts": [],
+      "created_at": "2026-12-05T09:27:05.542731+00:00"
+    },
+    "silent_upgrade": {
+      "judge_name": "strong-deepseek-r1",
+      "baseline_version": "v1.0",
+      "current_version": "v1.1-silent-upgrade",
+      "n_samples": 400,
+      "ks_statistic": 0.19,
+      "ks_p_value": 1e-06,
+      "psi": 0.8383,
+      "wasserstein_distance": 0.3908,
+      "mean_shift": 0.3908,
+      "std_shift": -0.249,
+      "baseline_kappa": 0.9829,
+      "current_kappa": 0.8434,
+      "kappa_drop": 0.1395,
+      "status": "CRITICAL",
+      "alerts": [
+        "KS test detected statistically significant distribution shift (D=0.1900, p=0.00000 < 0.05).",
+        "PSI=0.8383 >= 0.25 (CRITICAL population shift).",
+        "Cohen's κ dropped by 0.1395 >= 0.06 (CRITICAL)."
+      ],
+      "created_at": "2026-12-05T09:27:05.543048+00:00"
+    }
+  },
+  "gate": {
+    "baseline": {
+      "policy_name": "production_judge_gate_v1",
+      "judge_name": "baseline-uncalibrated",
+      "rubric_id": null,
+      "passed": false,
+      "checks": [
+        {
+          "metric": "cohen_kappa_quadratic",
+          "actual": 0.7706,
+          "threshold": 0.72,
+          "operator": ">=",
+          "passed": true,
+          "detail": "95% CI [0.7245, 0.8056]"
+        },
+        {
+          "metric": "krippendorff_alpha_ordinal",
+          "actual": 0.7574,
+          "threshold": 0.72,
+          "operator": ">=",
+          "passed": true,
+          "detail": "95% CI [0.7069, 0.7942]"
+        },
+        {
+          "metric": "spearman_rho",
+          "actual": 0.7748,
+          "threshold": 0.78,
+          "operator": ">=",
+          "passed": false,
+          "detail": "95% CI [0.7293, 0.8116]"
+        },
+        {
+          "metric": "ece",
+          "actual": 0.1137,
+          "threshold": 0.15,
+          "operator": "<=",
+          "passed": true,
+          "detail": "Expected Calibration Error"
+        },
+        {
+          "metric": "position_flip_rate (mitigated)",
+          "actual": 0.0675,
+          "threshold": 0.06,
+          "operator": "<=",
+          "passed": false,
+          "detail": "raw_flip=0.36, strategy=escalate"
+        },
+        {
+          "metric": "pairwise_agreement (mitigated)",
+          "actual": 0.895,
+          "threshold": 0.78,
+          "operator": ">=",
+          "passed": true,
+          "detail": "raw_agree=0.7"
+        },
+        {
+          "metric": "abs_length_bias_corr (debiased)",
+          "actual": 0.1242,
+          "threshold": 0.18,
+          "operator": "<=",
+          "passed": true,
+          "detail": "raw_corr=-0.0559, slope=1.0167"
+        },
+        {
+          "metric": "self_preference_index",
+          "actual": 0.004,
+          "threshold": 0.06,
+          "operator": "<=",
+          "passed": true,
+          "detail": "single_spi=0.0818, jury_spi=-0.004"
+        }
+      ],
+      "baseline_comparison": null,
+      "created_at": "2026-12-05T09:27:05.543640+00:00"
+    },
+    "calibrated": {
+      "policy_name": "production_judge_gate_v1",
+      "judge_name": "strong-deepseek-r1",
+      "rubric_id": "agent_general_pointwise",
+      "passed": true,
+      "checks": [
+        {
+          "metric": "cohen_kappa_quadratic",
+          "actual": 0.9829,
+          "threshold": 0.72,
+          "operator": ">=",
+          "passed": true,
+          "detail": "95% CI [0.9761, 0.989]"
+        },
+        {
+          "metric": "krippendorff_alpha_ordinal",
+          "actual": 0.9825,
+          "threshold": 0.72,
+          "operator": ">=",
+          "passed": true,
+          "detail": "95% CI [0.9745, 0.9886]"
+        },
+        {
+          "metric": "spearman_rho",
+          "actual": 0.9826,
+          "threshold": 0.78,
+          "operator": ">=",
+          "passed": true,
+          "detail": "95% CI [0.9747, 0.9887]"
+        },
+        {
+          "metric": "ece",
+          "actual": 0.0632,
+          "threshold": 0.15,
+          "operator": "<=",
+          "passed": true,
+          "detail": "Expected Calibration Error"
+        },
+        {
+          "metric": "position_flip_rate (mitigated)",
+          "actual": 0.02,
+          "threshold": 0.06,
+          "operator": "<=",
+          "passed": true,
+          "detail": "raw_flip=0.165, strategy=escalate"
+        },
+        {
+          "metric": "pairwise_agreement (mitigated)",
+          "actual": 0.985,
+          "threshold": 0.78,
+          "operator": ">=",
+          "passed": true,
+          "detail": "raw_agree=0.89"
+        },
+        {
+          "metric": "abs_length_bias_corr (debiased)",
+          "actual": 0.0453,
+          "threshold": 0.18,
+          "operator": "<=",
+          "passed": true,
+          "detail": "raw_corr=-0.0453, slope=0.0118"
+        },
+        {
+          "metric": "self_preference_index",
+          "actual": 0.001,
+          "threshold": 0.06,
+          "operator": "<=",
+          "passed": true,
+          "detail": "single_spi=0.0214, jury_spi=0.001"
+        },
+        {
+          "metric": "non_regression_vs_baseline_kappa",
+          "actual": -0.2123,
+          "threshold": 0.025,
+          "operator": "<=",
+          "passed": true,
+          "detail": "diff=0.2123, 95% CI [0.177, 0.2571], p=0.0"
+        }
+      ],
+      "baseline_comparison": {
+        "baseline_value": 0.7706,
+        "candidate_value": 0.9829,
+        "diff": 0.2123,
+        "ci_low": 0.177,
+        "ci_high": 0.2571,
+        "p_value": 0.0,
+        "significant_regression": false,
+        "significant_improvement": true
+      },
+      "created_at": "2026-12-05T09:27:05.670049+00:00"
+    }
+  }
+}

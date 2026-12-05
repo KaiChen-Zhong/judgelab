@@ -1,0 +1,16 @@
+# JudgeLab Regression Gate Policy ("Who Judges the Judge")
+policy_name: production_judge_gate_v1
+description: "Strict quality & bias gate required before promoting any Judge/Rubric version to CI"
+
+thresholds:
+  min_cohen_kappa_weighted: 0.72
+  min_krippendorff_alpha: 0.72
+  min_spearman_rho: 0.78
+  min_pairwise_agreement: 0.78
+  max_position_flip_rate: 0.06
+  max_abs_length_bias_corr: 0.18
+  max_self_preference_index: 0.06
+  max_ece: 0.15
+  max_regression_drop_kappa: 0.025
+  bootstrap_resamples: 1000
+  confidence_level: 0.95

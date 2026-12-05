@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "judgelab"
+version = "0.1.0"
+description = "LLM-as-a-Judge Consistency Calibration, Bias Governance, Cascaded Judging & Drift Monitoring Platform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+    { name = "AI Agent QA Infra Team" }
+]
+dependencies = [
+    "pydantic>=2.0,<2.13.6",
+    "pyyaml>=6.0",
+    "fastapi>=0.100.0,<0.140.0",
+    "uvicorn>=0.23.0,<0.53.0",
+    "httpx>=0.24.0,<0.29.0",
+    "aiosqlite>=0.19.0",
+    "numpy>=1.24.0,<2.5.0",
+    "scipy>=1.11.0,<1.18.0",
+    "typer>=0.9.0,<0.27.0",
+    "rich>=13.0.0",
+]
+
+[project.optional-dependencies]
+mlflow = [
+    "mlflow>=2.10.0",
+]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.21.0",
+]
+
+[project.scripts]
+judgelab = "judgelab.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src"]

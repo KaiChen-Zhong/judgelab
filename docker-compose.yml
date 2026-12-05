@@ -1,0 +1,24 @@
+services:
+  judgelab:
+    build: .
+    ports:
+      - "8081:8081"
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    volumes:
+      - ./.judgelab_data:/app/.judgelab_data
+    depends_on:
+      - mlflow
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.17.2
+    ports:
+      - "5000:5000"
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:///mlflow.db --default-artifact-root /mlruns
+    profiles: ["tracking"]
+
+  label-studio:
+    image: heartexlabs/label-studio:latest
+    ports:
+      - "8082:8080"
+    profiles: ["annotation"]
