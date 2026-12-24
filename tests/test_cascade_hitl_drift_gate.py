@@ -80,7 +80,7 @@ async def test_drift_monitor_and_regression_gate(tmp_path: Path) -> None:
     rubrics = RubricRegistry(storage, seed_dir=root / "configs" / "rubrics")
     await rubrics.sync_from_dir()
     rubric = await rubrics.get("agent_general_pointwise")
-    samples = load_golden_set(root / "data" / "golden_set_400.jsonl", limit=120)
+    samples = load_golden_set(root / "data" / "golden_set_400.jsonl", limit=220)
 
     base = providers.get_provider("baseline-uncalibrated")
     strong = providers.get_provider("strong-deepseek-r1")

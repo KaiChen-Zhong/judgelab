@@ -12,6 +12,7 @@ build/
 *.egg-info/
 .DS_Store
 mlruns/
+data/public/raw/
 
 .env
 .env.*

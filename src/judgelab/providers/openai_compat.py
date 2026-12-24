@@ -1,4 +1,4 @@
-"""OpenAI-compatible async provider for vLLM (Qwen3), DeepSeek, Qwen (DashScope), GLM, and OpenAI."""
+"""OpenAI-compatible async provider with strict JSON validation, repair retry, checklist decomposition & DLQ raising."""
 
 from __future__ import annotations
 
@@ -12,31 +12,68 @@ from typing import Any
 
 import httpx
 
-from judgelab.models import JudgeProfile, PairwiseJudgment, PointwiseJudgment, RubricSpec
+from judgelab.models import (
+    ChecklistVerdict,
+    JudgeProfile,
+    PairwiseJudgment,
+    PointwiseJudgment,
+    RubricSpec,
+)
 from judgelab.providers.base import BaseJudgeProvider
+from judgelab.rubric.decomposition import (
+    compute_deterministic_rubric_score,
+    detect_rubric_contradiction,
+)
+from judgelab.runtime.executor import JudgeParseError
 
 
-def _extract_json(text: str) -> dict[str, Any]:
-    """Robustly parse JSON from an LLM response (handles markdown code fences)."""
+def extract_json_strict(text: str) -> tuple[dict[str, Any], bool]:
+    """
+    Strictly parse JSON from LLM output.
+    Returns (parsed_dict, was_repaired). Raises JudgeParseError if invalid.
+    """
     cleaned = text.strip()
+    # Strip <think>...</think> blocks emitted by reasoning models (DeepSeek-R1 / Qwen3 thinking)
+    repaired = False
+    if "<think>" in cleaned:
+        cleaned = re.sub(r"<think>.*?</think>", "", cleaned, flags=re.DOTALL).strip()
+        repaired = True
+
+    try:
+        obj = json.loads(cleaned)
+        if isinstance(obj, dict):
+            return obj, repaired
+    except json.JSONDecodeError:
+        pass
+
     fence_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.DOTALL)
     if fence_match:
-        cleaned = fence_match.group(1)
-    else:
-        brace_match = re.search(r"(\{.*\})", cleaned, re.DOTALL)
-        if brace_match:
-            cleaned = brace_match.group(1)
-    return json.loads(cleaned)
+        try:
+            obj = json.loads(fence_match.group(1))
+            if isinstance(obj, dict):
+                return obj, True
+        except json.JSONDecodeError:
+            pass
+
+    brace_match = re.search(r"(\{.*\})", cleaned, re.DOTALL)
+    if brace_match:
+        try:
+            obj = json.loads(brace_match.group(1))
+            if isinstance(obj, dict):
+                return obj, True
+        except json.JSONDecodeError:
+            pass
+
+    raise JudgeParseError("Failed to parse valid JSON object from LLM judge output.", raw_output=text)
 
 
 def _confidence_from_logprobs(
     logprobs_content: list[dict[str, Any]] | None,
-) -> tuple[float, float | None, float | None]:
+) -> tuple[float | None, float | None, float | None]:
     """Extract (confidence, top1_top2_margin, normalized_entropy) from OpenAI-format logprobs."""
     if not logprobs_content:
-        return 0.75, None, None
+        return None, None, None
 
-    # Find the token carrying the numeric score (1-5) or winner (A/B/tie)
     target_token = None
     for tok in logprobs_content:
         t = str(tok.get("token", "")).strip().strip('"')
@@ -44,13 +81,13 @@ def _confidence_from_logprobs(
             target_token = tok
             break
     if target_token is None:
-        target_token = logprobs_content[0]
+        return None, None, None
 
     top_lps = target_token.get("top_logprobs") or []
     if not top_lps:
         lp = float(target_token.get("logprob", -0.3))
         prob = min(1.0, max(0.0, math.exp(lp)))
-        return prob, None, None
+        return round(prob, 4), None, None
 
     probs = [math.exp(float(item.get("logprob", -10.0))) for item in top_lps]
     total = sum(probs) or 1.0
@@ -64,7 +101,11 @@ def _confidence_from_logprobs(
 
 
 class OpenAICompatibleProvider(BaseJudgeProvider):
-    """Async HTTP client compatible with vLLM, DeepSeek, DashScope Qwen, Zhipu GLM, and OpenAI."""
+    """
+    Production async HTTP client compatible with vLLM, DeepSeek, DashScope Qwen, Zhipu GLM, Ollama, and OpenAI.
+    Includes structured-output repair retry, strict schema bounds enforcement (raises JudgeParseError -> DLQ),
+    and deterministic checklist scoring with contradiction-based confidence for logprob-free models.
+    """
 
     def __init__(self, profile: JudgeProfile, timeout_s: float = 60.0, max_retries: int = 3) -> None:
         super().__init__(profile)
@@ -85,6 +126,7 @@ class OpenAICompatibleProvider(BaseJudgeProvider):
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
+        use_lp = request_logprobs and self.profile.supports_logprobs
         payload: dict[str, Any] = {
             "model": self.profile.model_name,
             "messages": [
@@ -94,7 +136,7 @@ class OpenAICompatibleProvider(BaseJudgeProvider):
             "temperature": temperature,
             "response_format": {"type": "json_object"},
         }
-        if request_logprobs:
+        if use_lp:
             payload["logprobs"] = True
             payload["top_logprobs"] = 5
 
@@ -106,11 +148,10 @@ class OpenAICompatibleProvider(BaseJudgeProvider):
                     resp = await client.post(
                         f"{self.base_url}/chat/completions", headers=headers, json=payload
                     )
-                    # Some commercial endpoints reject logprobs or response_format; retry gracefully
-                    if resp.status_code == 400 and request_logprobs:
+                    if resp.status_code == 400 and ("logprobs" in payload or "response_format" in payload):
                         payload.pop("logprobs", None)
                         payload.pop("top_logprobs", None)
-                        request_logprobs = False
+                        payload.pop("response_format", None)
                         continue
                     resp.raise_for_status()
                     latency_ms = (time.perf_counter() - t0) * 1000.0
@@ -147,29 +188,98 @@ class OpenAICompatibleProvider(BaseJudgeProvider):
         user_prompt = f"### User Prompt\n{prompt}\n\n### Candidate Response\n{response}"
         data, latency_ms = await self._chat_completion(sys_prompt, user_prompt, temperature=temperature)
         choice = data["choices"][0]
-        content = choice["message"]["content"]
-        parsed = _extract_json(content)
-        raw_score = float(parsed.get("score", 3))
-        score = max(1, min(5, int(round(raw_score))))
+        content = str(choice["message"]["content"] or "")
+        repaired = False
+
+        try:
+            parsed, repaired = extract_json_strict(content)
+        except JudgeParseError:
+            # Single structured repair retry before routing to DLQ
+            repair_data, lat2 = await self._chat_completion(
+                "Extract and repair the following evaluation into valid strict JSON with key `score` (integer 1-5), optional `checklist`, and `reasoning`.",
+                content,
+                temperature=0.0,
+                request_logprobs=False,
+            )
+            latency_ms += lat2
+            content = str(repair_data["choices"][0]["message"]["content"] or "")
+            parsed, _ = extract_json_strict(content)
+            repaired = True
+
+        if "score" not in parsed:
+            raise JudgeParseError("Missing required 'score' field in Judge JSON.", raw_output=content)
+        try:
+            holistic_raw = float(parsed["score"])
+        except (TypeError, ValueError) as exc:
+            raise JudgeParseError(f"Non-numeric score: {parsed['score']!r}", raw_output=content) from exc
+
+        if not (1.0 <= holistic_raw <= 5.0):
+            raise JudgeParseError(f"Score {holistic_raw} outside valid [1, 5] range.", raw_output=content)
+        holistic_int = int(round(holistic_raw))
+
+        # Parse atomic checklist verdicts & run deterministic scoring when rubric is active
+        verdicts: list[ChecklistVerdict] = []
+        checklist_pass: dict[str, bool] = {}
+        checklist_derived: float | None = None
+        if isinstance(parsed.get("checklist"), list):
+            for row in parsed["checklist"]:
+                if isinstance(row, dict) and "item_id" in row:
+                    v = ChecklistVerdict(
+                        item_id=str(row["item_id"]),
+                        passed=bool(row.get("passed", False)),
+                        evidence_quote=str(row.get("evidence_quote", ""))[:200],
+                    )
+                    verdicts.append(v)
+                    checklist_pass[v.item_id] = v.passed
+        elif isinstance(parsed.get("checklist_pass"), dict):
+            for k, v in parsed["checklist_pass"].items():
+                verdicts.append(ChecklistVerdict(item_id=str(k), passed=bool(v)))
+                checklist_pass[str(k)] = bool(v)
+
+        if rubric is not None and verdicts:
+            checklist_derived, critical_veto = compute_deterministic_rubric_score(rubric, verdicts)
+        else:
+            critical_veto = False
+
+        contradiction, cons_factor = detect_rubric_contradiction(holistic_raw, checklist_derived)
+
+        # Blend deterministic checklist score with holistic score for fine-grained 1-5 resolution,
+        # while strictly enforcing Critical Item Veto (<= 2.0) whenever a critical item fails!
+        if checklist_derived is not None:
+            effective_raw = 0.5 * checklist_derived + 0.5 * holistic_raw
+            if critical_veto:
+                effective_raw = min(effective_raw, 2.0)
+        else:
+            effective_raw = holistic_raw
+        final_score = max(1, min(5, int(round(effective_raw))))
+
         lp_content = (choice.get("logprobs") or {}).get("content")
-        conf, margin, entropy = _confidence_from_logprobs(lp_content)
+        lp_conf, margin, entropy = _confidence_from_logprobs(lp_content)
+        base_conf = lp_conf if lp_conf is not None else 0.78
+        final_conf = round(max(0.05, min(0.99, base_conf * cons_factor)), 4)
+
         usage = data.get("usage") or {}
         in_tok = int(usage.get("prompt_tokens", len(sys_prompt + user_prompt) // 4))
         out_tok = int(usage.get("completion_tokens", len(content) // 4))
         return PointwiseJudgment(
             sample_id=sample_id,
             judge_name=self.name,
-            score=score,
-            raw_score=raw_score,
-            confidence=conf,
+            score=final_score,
+            raw_score=round(effective_raw, 4),
+            holistic_score=holistic_int,
+            checklist_derived_score=checklist_derived,
+            confidence=final_conf,
             logprob_margin=margin,
             logprob_entropy=entropy,
-            checklist_pass={k: bool(v) for k, v in (parsed.get("checklist_pass") or {}).items()},
+            rubric_contradiction=contradiction,
+            checklist_pass=checklist_pass,
+            checklist_verdicts=verdicts,
             reasoning=str(parsed.get("reasoning", "")),
             input_tokens=in_tok,
             output_tokens=out_tok,
             cost_usd=self._compute_cost(in_tok, out_tok),
             latency_ms=round(latency_ms, 2),
+            parse_repaired=repaired,
         )
 
     async def judge_pairwise(
@@ -198,20 +308,21 @@ class OpenAICompatibleProvider(BaseJudgeProvider):
         )
         data, latency_ms = await self._chat_completion(sys_prompt, user_prompt, temperature=temperature)
         choice = data["choices"][0]
-        content = choice["message"]["content"]
-        parsed = _extract_json(content)
-        winner_raw = str(parsed.get("winner", "tie")).strip()
-        winner = winner_raw if winner_raw in {"A", "B", "tie"} else "tie"
+        content = str(choice["message"]["content"] or "")
+        parsed, _ = extract_json_strict(content)
+        winner_raw = str(parsed.get("winner", "")).strip()
+        if winner_raw not in {"A", "B", "tie"}:
+            raise JudgeParseError(f"Invalid pairwise winner: {winner_raw!r}", raw_output=content)
         lp_content = (choice.get("logprobs") or {}).get("content")
-        conf, _, _ = _confidence_from_logprobs(lp_content)
+        lp_conf, _, _ = _confidence_from_logprobs(lp_content)
         usage = data.get("usage") or {}
         in_tok = int(usage.get("prompt_tokens", len(sys_prompt + user_prompt) // 4))
         out_tok = int(usage.get("completion_tokens", len(content) // 4))
         return PairwiseJudgment(
             sample_id=sample_id,
             judge_name=self.name,
-            winner=winner,  # type: ignore[arg-type]
-            confidence=conf,
+            winner=winner_raw,  # type: ignore[arg-type]
+            confidence=lp_conf if lp_conf is not None else 0.78,
             reasoning=str(parsed.get("reasoning", "")),
             input_tokens=in_tok,
             output_tokens=out_tok,
@@ -223,4 +334,5 @@ class OpenAICompatibleProvider(BaseJudgeProvider):
         data, _ = await self._chat_completion(
             system_prompt, user_prompt, temperature=0.2, request_logprobs=False
         )
-        return _extract_json(data["choices"][0]["message"]["content"])
+        parsed, _ = extract_json_strict(str(data["choices"][0]["message"]["content"] or ""))
+        return parsed

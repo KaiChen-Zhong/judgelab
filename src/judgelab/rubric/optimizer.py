@@ -5,7 +5,6 @@ from __future__ import annotations
 import random
 from typing import Any, Sequence
 
-from judgelab.metrics.agreement import cohen_kappa
 from judgelab.models import GoldenSample, RubricSpec
 from judgelab.providers.base import BaseJudgeProvider
 
@@ -80,6 +79,8 @@ class PromptOptimizer:
                     )
                     y_true.append(sample.human_score_a)
                     y_pred.append(j.score)
+
+                from judgelab.metrics.agreement import cohen_kappa
 
                 kappa = cohen_kappa(y_true, y_pred, weights="quadratic")
                 history.append({"k": k, "trial": trial, "dev_kappa_quadratic": round(kappa, 4)})

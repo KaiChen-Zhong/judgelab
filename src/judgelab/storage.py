@@ -1,25 +1,28 @@
-"""Async SQLite storage layer for JudgeLab (Rubrics, Experiments, HITL Queue, Drift Snapshots)."""
+"""Async SQLite storage layer for JudgeLab (Rubrics, Experiments, HITL, Drift, Cache, Checkpoints, DLQ, Shadow)."""
 
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
 import aiosqlite
 
 from judgelab.models import (
+    DLQItem,
     DriftReport,
     ExperimentRecord,
     HITLItem,
     RubricSpec,
     RubricStatus,
+    ShadowReport,
     utc_now_iso,
 )
 
 
 class JudgeLabStorage:
-    """Zero-dependency async SQLite store for all JudgeLab state."""
+    """Zero-dependency async SQLite store with WAL concurrency, response cache, checkpoints, and DLQ."""
 
     def __init__(self, db_path: str | Path = ".judgelab_data/judgelab.db") -> None:
         self.db_path = Path(db_path)
@@ -30,6 +33,8 @@ class JudgeLabStorage:
         if self._initialized:
             return
         async with aiosqlite.connect(self.db_path) as db:
+            await db.execute("PRAGMA journal_mode=WAL;")
+            await db.execute("PRAGMA synchronous=NORMAL;")
             await db.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS rubrics (
@@ -77,10 +82,177 @@ class JudgeLabStorage:
                     report_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS response_cache (
+                    cache_key TEXT PRIMARY KEY,
+                    judge_name TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    expires_at REAL NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS run_checkpoints (
+                    run_id TEXT NOT NULL,
+                    sample_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (run_id, sample_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS dlq_items (
+                    dlq_id TEXT PRIMARY KEY,
+                    run_id TEXT NOT NULL,
+                    sample_id TEXT NOT NULL,
+                    judge_name TEXT NOT NULL,
+                    item_json TEXT NOT NULL,
+                    replayed INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS shadow_reports (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    production_judge TEXT NOT NULL,
+                    shadow_judge TEXT NOT NULL,
+                    recommendation TEXT NOT NULL,
+                    report_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
             await db.commit()
         self._initialized = True
+
+    # ------------------------------------------------------------------
+    # Response Cache (Content-Addressed)
+    # ------------------------------------------------------------------
+
+    async def get_cache(self, cache_key: str) -> dict[str, Any] | None:
+        await self.init()
+        now = time.time()
+        async with aiosqlite.connect(self.db_path) as db:
+            cur = await db.execute(
+                "SELECT payload_json, expires_at FROM response_cache WHERE cache_key = ?",
+                (cache_key,),
+            )
+            row = await cur.fetchone()
+            if not row:
+                return None
+            if row[1] < now:
+                await db.execute("DELETE FROM response_cache WHERE cache_key = ?", (cache_key,))
+                await db.commit()
+                return None
+            return json.loads(row[0])
+
+    async def set_cache(
+        self, cache_key: str, judge_name: str, payload: dict[str, Any], ttl_seconds: int = 86400
+    ) -> None:
+        await self.init()
+        expires_at = time.time() + ttl_seconds
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute(
+                """
+                INSERT OR REPLACE INTO response_cache (cache_key, judge_name, payload_json, expires_at, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    cache_key,
+                    judge_name,
+                    json.dumps(payload, ensure_ascii=False),
+                    expires_at,
+                    utc_now_iso(),
+                ),
+            )
+            await db.commit()
+
+    # ------------------------------------------------------------------
+    # Run Checkpoints (Crash-Safe Resume)
+    # ------------------------------------------------------------------
+
+    async def save_checkpoint(self, run_id: str, sample_id: str, payload: dict[str, Any]) -> None:
+        await self.init()
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute(
+                """
+                INSERT OR REPLACE INTO run_checkpoints (run_id, sample_id, payload_json, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (run_id, sample_id, json.dumps(payload, ensure_ascii=False), utc_now_iso()),
+            )
+            await db.commit()
+
+    async def load_checkpoints(self, run_id: str) -> dict[str, dict[str, Any]]:
+        await self.init()
+        async with aiosqlite.connect(self.db_path) as db:
+            cur = await db.execute(
+                "SELECT sample_id, payload_json FROM run_checkpoints WHERE run_id = ?",
+                (run_id,),
+            )
+            rows = await cur.fetchall()
+            return {r[0]: json.loads(r[1]) for r in rows}
+
+    # ------------------------------------------------------------------
+    # Dead Letter Queue (DLQ)
+    # ------------------------------------------------------------------
+
+    async def save_dlq(self, item: DLQItem) -> None:
+        await self.init()
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute(
+                """
+                INSERT OR REPLACE INTO dlq_items (dlq_id, run_id, sample_id, judge_name, item_json, replayed, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item.dlq_id,
+                    item.run_id,
+                    item.sample_id,
+                    item.judge_name,
+                    item.model_dump_json(),
+                    1 if item.replayed else 0,
+                    item.created_at,
+                ),
+            )
+            await db.commit()
+
+    async def list_dlq(self, limit: int = 100) -> list[DLQItem]:
+        await self.init()
+        async with aiosqlite.connect(self.db_path) as db:
+            cur = await db.execute(
+                "SELECT item_json FROM dlq_items ORDER BY created_at DESC LIMIT ?", (limit,)
+            )
+            rows = await cur.fetchall()
+            return [DLQItem.model_validate_json(r[0]) for r in rows]
+
+    # ------------------------------------------------------------------
+    # Shadow Mode Reports
+    # ------------------------------------------------------------------
+
+    async def save_shadow_report(self, report: ShadowReport) -> None:
+        await self.init()
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute(
+                """
+                INSERT INTO shadow_reports (production_judge, shadow_judge, recommendation, report_json, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    report.production_judge,
+                    report.shadow_judge,
+                    report.recommendation,
+                    report.model_dump_json(),
+                    report.created_at,
+                ),
+            )
+            await db.commit()
+
+    async def list_shadow_reports(self, limit: int = 30) -> list[ShadowReport]:
+        await self.init()
+        async with aiosqlite.connect(self.db_path) as db:
+            cur = await db.execute(
+                "SELECT report_json FROM shadow_reports ORDER BY id DESC LIMIT ?", (limit,)
+            )
+            rows = await cur.fetchall()
+            return [ShadowReport.model_validate_json(r[0]) for r in rows]
 
     # ------------------------------------------------------------------
     # Rubrics

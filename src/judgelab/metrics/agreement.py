@@ -1,4 +1,4 @@
-"""Rigorous statistical agreement metrics for JudgeLab (Cohen's κ, Fleiss' κ, Krippendorff's α, Spearman ρ, ECE, Bootstrap CI)."""
+"""Rigorous statistical agreement metrics with concurrent BatchExecutor, human quadratic κ ceiling, and DLQ tracking."""
 
 from __future__ import annotations
 
@@ -14,8 +14,11 @@ from judgelab.models import (
     MetricWithCI,
     PointwiseJudgment,
     RubricSpec,
+    RuntimeTelemetry,
 )
 from judgelab.providers.base import BaseJudgeProvider
+from judgelab.runtime.executor import BatchExecutor, build_cache_key
+from judgelab.storage import JudgeLabStorage
 
 
 def confusion_matrix(
@@ -46,12 +49,10 @@ def cohen_kappa(
     if total == 0:
         return 0.0
 
-    # Expected matrix under independence
     hist1 = mat.sum(axis=1)
     hist2 = mat.sum(axis=0)
     expected = np.outer(hist1, hist2) / total
 
-    # Disagreement weight matrix W[i, j]
     w = np.zeros((k, k), dtype=float)
     for i in range(k):
         for j in range(k):
@@ -69,6 +70,27 @@ def cohen_kappa(
     if exp_disagreement <= 1e-12:
         return 1.0 if obs_disagreement <= 1e-12 else 0.0
     return float(1.0 - (obs_disagreement / exp_disagreement))
+
+
+def human_quadratic_kappa_ceiling(
+    ratings_per_item: Sequence[Sequence[int]],
+    labels: Sequence[int] = (1, 2, 3, 4, 5),
+) -> float:
+    """
+    Compute mean pairwise quadratic-weighted Cohen's κ across human annotator pairs.
+    This gives an apples-to-apples theoretical ceiling for Judge quadratic Cohen's κ.
+    """
+    valid = [row for row in ratings_per_item if len(row) >= 2]
+    if not valid:
+        return 0.0
+    n_raters = min(len(row) for row in valid)
+    pair_kappas: list[float] = []
+    for i in range(n_raters):
+        for j in range(i + 1, n_raters):
+            r_i = [row[i] for row in valid]
+            r_j = [row[j] for row in valid]
+            pair_kappas.append(cohen_kappa(r_i, r_j, weights="quadratic", labels=labels))
+    return float(np.mean(pair_kappas)) if pair_kappas else 0.0
 
 
 def fleiss_kappa(
@@ -92,7 +114,6 @@ def fleiss_kappa(
 
     n_raters = n_raters_list[0]
     if n_raters <= 1 or any(nr != n_raters for nr in n_raters_list):
-        # Fallback average n if uneven
         n_raters = float(np.mean(n_raters_list))
         if n_raters <= 1:
             return 0.0
@@ -110,14 +131,10 @@ def krippendorff_alpha(
     reliability_data: Sequence[Sequence[float | None]],
     level: Literal["nominal", "ordinal", "interval"] = "ordinal",
 ) -> float:
-    """
-    Compute Krippendorff's Alpha from a raters x items matrix (None/NaN = missing).
-    Implements the exact coincidence-matrix formulation for nominal, ordinal, and interval scales.
-    """
+    """Compute Krippendorff's Alpha via coincidence matrix for nominal, ordinal, or interval scales."""
     if not reliability_data or not reliability_data[0]:
         return 0.0
     n_items = len(reliability_data[0])
-    # Collect non-missing values per item (unit)
     units: list[list[float]] = []
     all_values: list[float] = []
     for u in range(n_items):
@@ -139,7 +156,6 @@ def krippendorff_alpha(
         return 1.0
     val_to_idx = {v: i for i, v in enumerate(unique_vals)}
 
-    # Build coincidence matrix O[c, k]
     O = np.zeros((v_count, v_count), dtype=float)
     for vals in units:
         m_u = len(vals)
@@ -157,12 +173,10 @@ def krippendorff_alpha(
     if n_total <= 1.0:
         return 0.0
 
-    # Expected coincidence matrix E[c, k]
     E = np.outer(n_c, n_c)
     np.fill_diagonal(E, n_c * (n_c - 1.0))
     E /= n_total - 1.0
 
-    # Metric difference squared matrix delta^2[c, k]
     delta2 = np.zeros((v_count, v_count), dtype=float)
     for i in range(v_count):
         for j in range(v_count):
@@ -217,10 +231,7 @@ def expected_calibration_error(
     ece = 0.0
     for i in range(n_bins):
         lo, hi = bins[i], bins[i + 1]
-        if i == n_bins - 1:
-            mask = (confs >= lo) & (confs <= hi)
-        else:
-            mask = (confs >= lo) & (confs < hi)
+        mask = (confs >= lo) & (confs <= hi) if i == n_bins - 1 else (confs >= lo) & (confs < hi)
         count = int(np.sum(mask))
         if count > 0:
             avg_conf = float(np.mean(confs[mask]))
@@ -292,7 +303,6 @@ def paired_bootstrap_diff(
     alpha = (1.0 - confidence) / 2.0
     ci_low = float(np.quantile(diffs, alpha))
     ci_high = float(np.quantile(diffs, 1.0 - alpha))
-    # Two-sided bootstrap p-value against H0: diff == 0
     p_val = float(2.0 * min(np.mean(diffs <= 0.0), np.mean(diffs >= 0.0)))
     return {
         "baseline_value": round(base_val, 4),
@@ -314,16 +324,21 @@ async def evaluate_agreement(
     few_shot_examples: list[dict[str, Any]] | None = None,
     length_slope_per_1k: float = 0.0,
     n_bootstrap: int = 500,
+    max_concurrency: int = 16,
+    max_rpm: int | None = None,
+    storage: JudgeLabStorage | None = None,
+    use_cache: bool = False,
+    run_id: str | None = None,
 ) -> tuple[AgreementReport, list[PointwiseJudgment]]:
-    """Run pointwise evaluation of a Judge over a Golden Set and compute full agreement metrics."""
-    judgments: list[PointwiseJudgment] = []
-    human_scores: list[int] = []
-    judge_scores: list[int] = []
-    confidences: list[float] = []
-    within1_flags: list[int] = []
-    total_cost = 0.0
+    """Concurrently evaluate a Judge over a Golden Set with caching, checkpoint resume, and DLQ handling."""
+    executor = BatchExecutor(
+        max_concurrency=max_concurrency,
+        max_rpm=max_rpm,
+        storage=storage,
+        use_cache=use_cache,
+    )
 
-    for sample in samples:
+    async def _worker(sample: GoldenSample) -> PointwiseJudgment:
         j = await provider.judge_pointwise(
             sample.prompt,
             sample.response_a,
@@ -333,32 +348,65 @@ async def evaluate_agreement(
             few_shot_examples=few_shot_examples,
             metadata={
                 "true_score": sample.human_score_a,
+                "annotator_scores": sample.human_annotator_scores,
                 "difficulty": sample.difficulty,
                 "domain": sample.domain,
             },
         )
-        # Optional length debiasing calibration
         if abs(length_slope_per_1k) > 1e-9:
             extra_len = max(0, len(sample.response_a) - 120) / 1000.0
             debiased = max(1.0, min(5.0, j.raw_score - length_slope_per_1k * extra_len))
             j.debiased_score = round(debiased, 4)
             j.score = max(1, min(5, int(round(debiased))))
+        return j
 
-        judgments.append(j)
-        human_scores.append(sample.human_score_a)
-        judge_scores.append(j.score)
-        confidences.append(j.confidence)
-        within1_flags.append(1 if abs(j.score - sample.human_score_a) <= 1 else 0)
-        total_cost += j.cost_usd
+    def _cache_key(sample: GoldenSample) -> str:
+        return build_cache_key(
+            {
+                "mode": "pointwise",
+                "judge": provider.name,
+                "model": provider.profile.model_name,
+                "rubric": f"{rubric.rubric_id}:{rubric.version}" if rubric else "none",
+                "few_shot": len(few_shot_examples or []),
+                "length_slope": round(length_slope_per_1k, 4),
+                "prompt": sample.prompt,
+                "response": sample.response_a,
+            }
+        )
 
-    human_annotator_rows = [s.human_annotator_scores for s in samples if s.human_annotator_scores]
-    human_fleiss = (
-        round(fleiss_kappa(human_annotator_rows), 4) if human_annotator_rows else None
+    raw_results, telemetry = await executor.map_concurrent(
+        samples,
+        _worker,
+        id_fn=lambda s: s.sample_id,
+        cache_key_fn=_cache_key if use_cache else None,
+        serialize_fn=lambda j: j.model_dump(),
+        deserialize_fn=lambda d: PointwiseJudgment.model_validate(d),
+        judge_name=provider.name,
+        run_id=run_id,
     )
 
-    exact_acc = float(np.mean([1 if h == j else 0 for h, j in zip(human_scores, judge_scores)]))
-    within1_acc = float(np.mean(within1_flags))
-    mae = float(np.mean([abs(h - j) for h, j in zip(human_scores, judge_scores)]))
+    valid_pairs: list[tuple[GoldenSample, PointwiseJudgment]] = [
+        (s, j) for s, j in zip(samples, raw_results) if j is not None
+    ]
+    judgments = [j for _, j in valid_pairs]
+    human_scores = [s.human_score_a for s, _ in valid_pairs]
+    judge_scores = [j.score for _, j in valid_pairs]
+    confidences = [j.confidence for _, j in valid_pairs]
+    within1_flags = [1 if abs(j.score - s.human_score_a) <= 1 else 0 for s, j in valid_pairs]
+    contradictions = sum(1 for _, j in valid_pairs if j.rubric_contradiction)
+
+    human_annotator_rows = [s.human_annotator_scores for s in samples if len(s.human_annotator_scores) >= 2]
+    human_fleiss = round(fleiss_kappa(human_annotator_rows), 4) if human_annotator_rows else None
+    human_q_ceil = (
+        round(human_quadratic_kappa_ceiling(human_annotator_rows), 4)
+        if human_annotator_rows
+        else None
+    )
+
+    n_valid = max(len(valid_pairs), 1)
+    exact_acc = float(np.mean([1 if h == j else 0 for h, j in zip(human_scores, judge_scores)])) if valid_pairs else 0.0
+    within1_acc = float(np.mean(within1_flags)) if valid_pairs else 0.0
+    mae = float(np.mean([abs(h - j) for h, j in zip(human_scores, judge_scores)])) if valid_pairs else 0.0
     ece = expected_calibration_error(
         confidences, [1 if h == j else 0 for h, j in zip(human_scores, judge_scores)]
     )
@@ -366,7 +414,9 @@ async def evaluate_agreement(
     report = AgreementReport(
         judge_name=provider.name,
         rubric_id=rubric.rubric_id if rubric else None,
+        scoring_mode="checklist_deterministic" if rubric is not None else "holistic",
         n_samples=len(samples),
+        n_valid=len(valid_pairs),
         cohen_kappa_unweighted=bootstrap_ci(
             lambda a, b: cohen_kappa(a, b, "unweighted"),
             human_scores,
@@ -401,8 +451,11 @@ async def evaluate_agreement(
         within_1_accuracy=round(within1_acc, 4),
         mae=round(mae, 4),
         ece=round(ece, 4),
+        rubric_contradiction_rate=round(contradictions / n_valid, 4),
         human_inter_rater_fleiss_kappa=human_fleiss,
-        total_cost_usd=round(total_cost, 6),
+        human_quadratic_kappa_ceiling=human_q_ceil,
+        total_cost_usd=telemetry.total_cost_usd,
         confusion_matrix=confusion_matrix(human_scores, judge_scores),
+        telemetry=telemetry,
     )
     return report, judgments

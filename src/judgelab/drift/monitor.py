@@ -1,4 +1,4 @@
-"""Statistical Drift Monitoring for LLM-as-a-Judge (Two-sample KS test, PSI, Wasserstein Distance)."""
+"""Statistical Drift Monitoring (Golden-Set labeled drift + Unlabeled Online Production Traffic drift)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Literal, Sequence
 import numpy as np
 from scipy import stats
 
-from judgelab.models import DriftReport
+from judgelab.models import DriftReport, OnlineDriftReport
 from judgelab.storage import JudgeLabStorage
 
 
@@ -29,7 +29,12 @@ def compute_psi(
 
 
 class DriftMonitor:
-    """Monitors score distribution & agreement drift across periodic Golden Set regressions."""
+    """
+    Monitors both:
+    1. Labeled Golden-Set Regression Drift (KS + PSI + Wasserstein + κ drop)
+    2. Unlabeled Online Production Traffic Drift (score distribution + confidence left-shift + escalation/parse-error spike)
+       -> recommends active HITL sampling batch size.
+    """
 
     def __init__(
         self,
@@ -72,11 +77,11 @@ class DriftMonitor:
         kappa_drop = float(baseline_kappa - current_kappa)
 
         alerts: list[str] = []
-        severity_rank = 0  # 0=OK, 1=WARNING, 2=CRITICAL
+        severity_rank = 0
 
         if ks_p < self.ks_alpha:
             alerts.append(
-                f"KS test detected statistically significant distribution shift (D={ks_stat:.4f}, p={ks_p:.5f} < {self.ks_alpha})."
+                f"KS test detected significant score distribution shift (D={ks_stat:.4f}, p={ks_p:.5f} < {self.ks_alpha})."
             )
             severity_rank = max(severity_rank, 1 if ks_stat < 0.15 else 2)
 
@@ -112,6 +117,79 @@ class DriftMonitor:
             baseline_kappa=round(baseline_kappa, 4),
             current_kappa=round(current_kappa, 4),
             kappa_drop=round(kappa_drop, 4),
+            status=status,
+            alerts=alerts,
+        )
+
+    def compare_unlabeled_online(
+        self,
+        judge_name: str,
+        baseline_scores: Sequence[float],
+        online_scores: Sequence[float],
+        baseline_confidences: Sequence[float],
+        online_confidences: Sequence[float],
+        *,
+        escalation_rate_baseline: float = 0.25,
+        escalation_rate_online: float = 0.25,
+        parse_failure_rate_online: float = 0.0,
+    ) -> OnlineDriftReport:
+        """
+        Monitor unlabeled live production traffic where human ground truth is not yet available.
+        Combines score distribution drift + confidence left-shift + escalation/parse-error spikes
+        and computes an active-sampling HITL audit budget.
+        """
+        b_s = np.asarray(baseline_scores, dtype=float)
+        o_s = np.asarray(online_scores, dtype=float)
+        b_c = np.asarray(baseline_confidences, dtype=float)
+        o_c = np.asarray(online_confidences, dtype=float)
+
+        ks_s = stats.ks_2samp(b_s, o_s)
+        ks_c = stats.ks_2samp(b_c, o_c)
+        psi = compute_psi(b_s, o_s)
+        conf_shift = float(np.mean(o_c) - np.mean(b_c))
+        esc_delta = escalation_rate_online - escalation_rate_baseline
+
+        alerts: list[str] = []
+        severity = 0
+
+        if psi >= self.psi_critical or (float(ks_s.pvalue) < self.ks_alpha and float(ks_s.statistic) >= 0.15):
+            alerts.append(f"Online score distribution shifted sharply (PSI={psi:.4f}, KS D={float(ks_s.statistic):.4f}).")
+            severity = 2
+        elif psi >= self.psi_warn or float(ks_s.pvalue) < self.ks_alpha:
+            alerts.append(f"Moderate online score distribution shift (PSI={psi:.4f}, KS p={float(ks_s.pvalue):.5f}).")
+            severity = max(severity, 1)
+
+        if conf_shift <= -0.08 and float(ks_c.pvalue) < self.ks_alpha:
+            alerts.append(f"Judge confidence left-shifted by {conf_shift:.4f} (possible OOD user queries).")
+            severity = max(severity, 2 if conf_shift <= -0.15 else 1)
+
+        if esc_delta >= 0.12:
+            alerts.append(f"Cascade escalation rate spiked from {escalation_rate_baseline:.1%} to {escalation_rate_online:.1%}.")
+            severity = max(severity, 1)
+
+        if parse_failure_rate_online >= 0.03:
+            alerts.append(f"Parse failure / DLQ rate elevated at {parse_failure_rate_online:.2%} >= 3.0%.")
+            severity = 2
+
+        status: Literal["OK", "WARNING", "CRITICAL"] = (
+            "CRITICAL" if severity == 2 else ("WARNING" if severity == 1 else "OK")
+        )
+        # Active sampling recommendation for human spot-check
+        hitl_budget = 0 if status == "OK" else (25 if status == "WARNING" else 60)
+
+        return OnlineDriftReport(
+            judge_name=judge_name,
+            n_baseline=len(baseline_scores),
+            n_online=len(online_scores),
+            score_ks_stat=round(float(ks_s.statistic), 4),
+            score_ks_p_value=round(float(ks_s.pvalue), 6),
+            score_psi=round(psi, 4),
+            confidence_mean_shift=round(conf_shift, 4),
+            confidence_ks_p_value=round(float(ks_c.pvalue), 6),
+            escalation_rate_baseline=round(escalation_rate_baseline, 4),
+            escalation_rate_online=round(escalation_rate_online, 4),
+            parse_failure_rate_online=round(parse_failure_rate_online, 4),
+            recommended_hitl_sample_count=hitl_budget,
             status=status,
             alerts=alerts,
         )

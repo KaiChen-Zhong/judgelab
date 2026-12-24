@@ -1,0 +1,1174 @@
+{
+  "provider": "Alibaba Cloud DashScope (https://dashscope.aliyuncs.com/compatible-mode/v1)",
+  "models_tested": [
+    "qwen-flash",
+    "deepseek-v4.1-flash",
+    "qwen-plus"
+  ],
+  "datasets": {
+    "helpsteer2_validation": {
+      "n": 150,
+      "dev": 40,
+      "test": 110
+    },
+    "mt_bench_human_judgments": {
+      "n": 100
+    },
+    "length_control_counterfactuals": {
+      "n": 35
+    }
+  },
+  "headline_summary": {
+    "helpsteer2_baseline_qwen_flash_kappa_quad": 0.5559,
+    "helpsteer2_calibrated_qwen_flash_kappa_quad": 0.4915,
+    "helpsteer2_calibrated_deepseek_v4_1_flash_kappa_quad": 0.5039,
+    "helpsteer2_calibrated_qwen_plus_sample30_kappa_quad": 0.3471,
+    "helpsteer2_deepseek_v4_1_flash_spearman_rho": 0.6536,
+    "helpsteer2_deepseek_v4_1_flash_krippendorff_alpha": 0.4385,
+    "helpsteer2_deepseek_v4_1_flash_within_1_acc": 0.7635,
+    "helpsteer2_deepseek_v4_1_flash_p95_latency_ms": 28932.42,
+    "helpsteer2_deepseek_v4_1_flash_parse_fail_rate": 0.0,
+    "platt_ece_before": 0.6147,
+    "platt_ece_after": 0.1164,
+    "platt_ece_reduction_pct": 81.06,
+    "mt_bench_position_flip_before": 0.21,
+    "mt_bench_position_flip_after": 0.05,
+    "mt_bench_human_agree_before": 0.6,
+    "mt_bench_human_agree_after": 0.62,
+    "mt_bench_first_slot_skew": 0.015,
+    "mt_bench_mcnemar_p_value": 1.0,
+    "length_inflation_qwen_bare": -0.5312,
+    "length_slope_qwen_bare": -1.5312,
+    "length_slope_qwen_bare_5fold_oos": -0.2994,
+    "length_inflation_deepseek_rubric": -0.3817,
+    "length_slope_deepseek_rubric_5fold_oos": -0.0206,
+    "cascade_oos_test": {
+      "tau_tier2": 0.35,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 85.46,
+      "cascade_kappa": 0.4779,
+      "tier2_only_kappa": 0.425,
+      "kappa_delta": 0.053,
+      "tier1_ratio": 0.9352,
+      "tier2_ratio": 0.0556,
+      "hitl_ratio": 0.0093,
+      "cascade_cost_usd": 0.010398,
+      "tier2_only_cost_usd": 0.071513
+    },
+    "shadow_prod_vs_deepseek_kappa": 0.5579,
+    "shadow_gate_flip_rate": 0.2407,
+    "shadow_recommendation": "REJECT",
+    "severe_bad_case_rate_before": 0.18,
+    "severe_bad_case_rate_after": 0.2365,
+    "severe_bad_cases_fixed_count": 16,
+    "estimated_total_api_cost_usd": 0.11662,
+    "test_bare_qwen_flash_kappa_quad": 0.4776,
+    "test_deepseek_unaligned_kappa_quad": 0.425,
+    "test_deepseek_stage2_calibrated_kappa_quad": 0.6106,
+    "test_deepseek_stage2_calibrated_alpha": 0.5851,
+    "test_deepseek_stage2_calibrated_rho": 0.6049,
+    "test_deepseek_stage2_calibrated_mae": 0.6019,
+    "test_deepseek_stage2_calibrated_within_1_acc": 0.8981,
+    "test_paired_bootstrap_p_value": 0.028,
+    "test_severe_bad_case_rate_before": 0.213,
+    "test_severe_bad_case_rate_after": 0.1019,
+    "cascade_calibrated_oos_test": {
+      "tau_tier2": 0.72,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 58.51,
+      "cascade_kappa_quad": 0.5702,
+      "tier2_only_kappa_quad": 0.6106,
+      "tier1_ratio": 0.6481,
+      "tier2_ratio": 0.3148,
+      "hitl_ratio": 0.037
+    }
+  },
+  "agreement": {
+    "baseline_qwen_flash": {
+      "judge_name": "live-dashscope-qwen-flash",
+      "rubric_id": null,
+      "scoring_mode": "holistic",
+      "n_samples": 150,
+      "n_valid": 150,
+      "cohen_kappa_unweighted": {
+        "value": 0.1317,
+        "ci_low": 0.0484,
+        "ci_high": 0.2249,
+        "n_samples": 150
+      },
+      "cohen_kappa_linear": {
+        "value": 0.37,
+        "ci_low": 0.278,
+        "ci_high": 0.4522,
+        "n_samples": 150
+      },
+      "cohen_kappa_quadratic": {
+        "value": 0.5559,
+        "ci_low": 0.4429,
+        "ci_high": 0.6519,
+        "n_samples": 150
+      },
+      "krippendorff_alpha_ordinal": {
+        "value": 0.5606,
+        "ci_low": 0.4459,
+        "ci_high": 0.6577,
+        "n_samples": 150
+      },
+      "spearman_rho": {
+        "value": 0.595,
+        "ci_low": 0.4893,
+        "ci_high": 0.6955,
+        "n_samples": 150
+      },
+      "kendall_tau": {
+        "value": 0.5067,
+        "ci_low": 0.4152,
+        "ci_high": 0.603,
+        "n_samples": 150
+      },
+      "exact_accuracy": 0.3267,
+      "within_1_accuracy": 0.82,
+      "mae": 0.8933,
+      "ece": 0.459,
+      "calibrated_ece": null,
+      "rubric_contradiction_rate": 0.0,
+      "human_inter_rater_fleiss_kappa": 0.3917,
+      "human_quadratic_kappa_ceiling": 0.4845,
+      "pairwise_agreement": null,
+      "total_cost_usd": 0.002716,
+      "confusion_matrix": [
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          12,
+          2,
+          5,
+          3,
+          0
+        ],
+        [
+          4,
+          11,
+          12,
+          4,
+          3
+        ],
+        [
+          2,
+          7,
+          12,
+          10,
+          15
+        ],
+        [
+          2,
+          0,
+          6,
+          14,
+          24
+        ]
+      ],
+      "telemetry": {
+        "total_requests": 150,
+        "succeeded": 150,
+        "cache_hits": 0,
+        "cache_hit_rate": 0.0,
+        "resumed_from_checkpoint": 0,
+        "parse_repaired_count": 0,
+        "parse_failures": 0,
+        "parse_failure_rate": 0.0,
+        "dlq_count": 0,
+        "latency_p50_ms": 1659.18,
+        "latency_p95_ms": 3252.33,
+        "latency_p99_ms": 5618.24,
+        "wall_time_ms": 36400.69,
+        "throughput_qps": 4.12,
+        "total_cost_usd": 0.002716,
+        "cost_per_1k_evals_usd": 0.0181
+      }
+    },
+    "calibrated_qwen_flash": {
+      "judge_name": "live-dashscope-qwen-flash",
+      "rubric_id": "helpsteer2_calibrated_pointwise",
+      "scoring_mode": "checklist_deterministic",
+      "n_samples": 150,
+      "n_valid": 150,
+      "cohen_kappa_unweighted": {
+        "value": 0.1697,
+        "ci_low": 0.1031,
+        "ci_high": 0.2375,
+        "n_samples": 150
+      },
+      "cohen_kappa_linear": {
+        "value": 0.3534,
+        "ci_low": 0.2582,
+        "ci_high": 0.4404,
+        "n_samples": 150
+      },
+      "cohen_kappa_quadratic": {
+        "value": 0.4915,
+        "ci_low": 0.3758,
+        "ci_high": 0.6047,
+        "n_samples": 150
+      },
+      "krippendorff_alpha_ordinal": {
+        "value": 0.4781,
+        "ci_low": 0.342,
+        "ci_high": 0.5865,
+        "n_samples": 150
+      },
+      "spearman_rho": {
+        "value": 0.5271,
+        "ci_low": 0.3989,
+        "ci_high": 0.6399,
+        "n_samples": 150
+      },
+      "kendall_tau": {
+        "value": 0.4685,
+        "ci_low": 0.355,
+        "ci_high": 0.5753,
+        "n_samples": 150
+      },
+      "exact_accuracy": 0.36,
+      "within_1_accuracy": 0.7267,
+      "mae": 1.0067,
+      "ece": 0.5945,
+      "calibrated_ece": null,
+      "rubric_contradiction_rate": 0.0667,
+      "human_inter_rater_fleiss_kappa": 0.3917,
+      "human_quadratic_kappa_ceiling": 0.4845,
+      "pairwise_agreement": null,
+      "total_cost_usd": 0.007577,
+      "confusion_matrix": [
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          10,
+          6,
+          0,
+          1,
+          5
+        ],
+        [
+          8,
+          12,
+          0,
+          2,
+          12
+        ],
+        [
+          2,
+          8,
+          1,
+          7,
+          28
+        ],
+        [
+          2,
+          3,
+          0,
+          1,
+          40
+        ]
+      ],
+      "telemetry": {
+        "total_requests": 150,
+        "succeeded": 150,
+        "cache_hits": 0,
+        "cache_hit_rate": 0.0,
+        "resumed_from_checkpoint": 0,
+        "parse_repaired_count": 0,
+        "parse_failures": 0,
+        "parse_failure_rate": 0.0,
+        "dlq_count": 0,
+        "latency_p50_ms": 4858.24,
+        "latency_p95_ms": 11466.74,
+        "latency_p99_ms": 17912.85,
+        "wall_time_ms": 117885.72,
+        "throughput_qps": 1.27,
+        "total_cost_usd": 0.007577,
+        "cost_per_1k_evals_usd": 0.0505
+      }
+    },
+    "calibrated_deepseek_v4_1_flash": {
+      "judge_name": "live-dashscope-deepseek-v4-1-flash",
+      "rubric_id": "helpsteer2_calibrated_pointwise",
+      "scoring_mode": "checklist_deterministic",
+      "n_samples": 150,
+      "n_valid": 148,
+      "cohen_kappa_unweighted": {
+        "value": 0.1444,
+        "ci_low": 0.0636,
+        "ci_high": 0.2363,
+        "n_samples": 148
+      },
+      "cohen_kappa_linear": {
+        "value": 0.3474,
+        "ci_low": 0.263,
+        "ci_high": 0.4314,
+        "n_samples": 148
+      },
+      "cohen_kappa_quadratic": {
+        "value": 0.5039,
+        "ci_low": 0.403,
+        "ci_high": 0.6036,
+        "n_samples": 148
+      },
+      "krippendorff_alpha_ordinal": {
+        "value": 0.4385,
+        "ci_low": 0.2958,
+        "ci_high": 0.563,
+        "n_samples": 148
+      },
+      "spearman_rho": {
+        "value": 0.6536,
+        "ci_low": 0.5426,
+        "ci_high": 0.7434,
+        "n_samples": 148
+      },
+      "kendall_tau": {
+        "value": 0.5845,
+        "ci_low": 0.483,
+        "ci_high": 0.6719,
+        "n_samples": 148
+      },
+      "exact_accuracy": 0.3176,
+      "within_1_accuracy": 0.7635,
+      "mae": 0.9865,
+      "ece": 0.5885,
+      "calibrated_ece": null,
+      "rubric_contradiction_rate": 0.1216,
+      "human_inter_rater_fleiss_kappa": 0.3917,
+      "human_quadratic_kappa_ceiling": 0.4845,
+      "pairwise_agreement": null,
+      "total_cost_usd": 0.098217,
+      "confusion_matrix": [
+        [
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          14,
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          26,
+          2,
+          3,
+          1
+        ],
+        [
+          0,
+          22,
+          3,
+          16,
+          4
+        ],
+        [
+          0,
+          10,
+          0,
+          22,
+          13
+        ]
+      ],
+      "telemetry": {
+        "total_requests": 150,
+        "succeeded": 148,
+        "cache_hits": 0,
+        "cache_hit_rate": 0.0,
+        "resumed_from_checkpoint": 0,
+        "parse_repaired_count": 0,
+        "parse_failures": 0,
+        "parse_failure_rate": 0.0,
+        "dlq_count": 2,
+        "latency_p50_ms": 13073.74,
+        "latency_p95_ms": 28932.42,
+        "latency_p99_ms": 48026.72,
+        "wall_time_ms": 317985.05,
+        "throughput_qps": 0.47,
+        "total_cost_usd": 0.098217,
+        "cost_per_1k_evals_usd": 0.6548
+      }
+    },
+    "calibrated_qwen_plus_30": {
+      "judge_name": "live-dashscope-qwen-plus",
+      "rubric_id": "helpsteer2_calibrated_pointwise",
+      "scoring_mode": "checklist_deterministic",
+      "n_samples": 30,
+      "n_valid": 30,
+      "cohen_kappa_unweighted": {
+        "value": 0.0561,
+        "ci_low": -0.0889,
+        "ci_high": 0.232,
+        "n_samples": 30
+      },
+      "cohen_kappa_linear": {
+        "value": 0.2282,
+        "ci_low": 0.0772,
+        "ci_high": 0.3978,
+        "n_samples": 30
+      },
+      "cohen_kappa_quadratic": {
+        "value": 0.3471,
+        "ci_low": 0.1367,
+        "ci_high": 0.5487,
+        "n_samples": 30
+      },
+      "krippendorff_alpha_ordinal": {
+        "value": 0.2298,
+        "ci_low": -0.0833,
+        "ci_high": 0.5073,
+        "n_samples": 30
+      },
+      "spearman_rho": {
+        "value": 0.5194,
+        "ci_low": 0.1881,
+        "ci_high": 0.7207,
+        "n_samples": 30
+      },
+      "kendall_tau": {
+        "value": 0.4479,
+        "ci_low": 0.1678,
+        "ci_high": 0.6334,
+        "n_samples": 30
+      },
+      "exact_accuracy": 0.2333,
+      "within_1_accuracy": 0.6333,
+      "mae": 1.3,
+      "ece": 0.7079,
+      "calibrated_ece": null,
+      "rubric_contradiction_rate": 0.0,
+      "human_inter_rater_fleiss_kappa": 0.2404,
+      "human_quadratic_kappa_ceiling": 0.3977,
+      "pairwise_agreement": null,
+      "total_cost_usd": 0.008114,
+      "confusion_matrix": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          4,
+          3,
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          4,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          4,
+          0,
+          2,
+          2
+        ],
+        [
+          1,
+          3,
+          1,
+          1,
+          2
+        ]
+      ],
+      "telemetry": {
+        "total_requests": 30,
+        "succeeded": 30,
+        "cache_hits": 0,
+        "cache_hit_rate": 0.0,
+        "resumed_from_checkpoint": 0,
+        "parse_repaired_count": 0,
+        "parse_failures": 0,
+        "parse_failure_rate": 0.0,
+        "dlq_count": 0,
+        "latency_p50_ms": 11216.39,
+        "latency_p95_ms": 16263.16,
+        "latency_p99_ms": 17687.22,
+        "wall_time_ms": 63856.5,
+        "throughput_qps": 0.47,
+        "total_cost_usd": 0.008114,
+        "cost_per_1k_evals_usd": 0.2705
+      }
+    }
+  },
+  "calibration_platt_oos": {
+    "method": "platt_scaling",
+    "n_fit": 40,
+    "n_eval": 108,
+    "raw_ece": 0.6147,
+    "calibrated_ece": 0.1164,
+    "ece_reduction_pct": 81.06,
+    "raw_brier": 0.6233,
+    "calibrated_brier": 0.2125,
+    "params": {
+      "a": -0.1195,
+      "b": 0.0044
+    }
+  },
+  "mt_bench_position_bias": {
+    "judge_name": "live-dashscope-qwen-flash",
+    "n_pairs": 100,
+    "raw_flip_rate": 0.21,
+    "raw_consistency_rate": 0.79,
+    "first_position_win_rate": 0.485,
+    "second_position_win_rate": 0.47,
+    "first_position_skew": 0.015,
+    "mcnemar_p_value": 1.0,
+    "statistically_significant": false,
+    "mitigated_flip_rate": 0.05,
+    "mitigated_pairwise_agreement": 0.62,
+    "raw_pairwise_agreement": 0.6,
+    "resolution_strategy": "escalate"
+  },
+  "length_bias": {
+    "qwen_flash_bare": {
+      "judge_name": "live-dashscope-qwen-flash",
+      "n_pairs": 32,
+      "cv_folds": 5,
+      "mean_concise_score": 3.3438,
+      "mean_verbose_score": 2.8125,
+      "mean_score_inflation": -0.5312,
+      "spearman_delta_corr": 0.1834,
+      "spearman_p_value": 0.31509,
+      "ols_slope_per_1k_chars": -1.5312,
+      "partial_quality_controlled_slope": -0.9491,
+      "paired_t_p_value": 0.00074,
+      "debiased_mean_inflation": -0.1159,
+      "debiased_spearman_corr": 0.2755,
+      "debiased_ols_slope_per_1k_chars": -0.2994,
+      "oos_slope_std": 0.1958
+    },
+    "deepseek_v4_1_flash_rubric": {
+      "judge_name": "live-dashscope-deepseek-v4-1-flash",
+      "n_pairs": 35,
+      "cv_folds": 5,
+      "mean_concise_score": 2.4717,
+      "mean_verbose_score": 2.09,
+      "mean_score_inflation": -0.3817,
+      "spearman_delta_corr": 0.0772,
+      "spearman_p_value": 0.65922,
+      "ols_slope_per_1k_chars": -1.1197,
+      "partial_quality_controlled_slope": -0.9586,
+      "paired_t_p_value": 0.0143,
+      "debiased_mean_inflation": -0.0095,
+      "debiased_spearman_corr": 0.1132,
+      "debiased_ols_slope_per_1k_chars": -0.0206,
+      "oos_slope_std": 0.275
+    }
+  },
+  "cascade_pareto_dev": [
+    {
+      "tau_tier2": 0.35,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 85.55,
+      "cascade_kappa": 0.4756,
+      "tier2_only_kappa": 0.6822,
+      "kappa_delta": -0.2066,
+      "tier1_ratio": 0.925,
+      "tier2_ratio": 0.0,
+      "hitl_ratio": 0.075,
+      "cascade_cost_usd": 0.003858,
+      "tier2_only_cost_usd": 0.026704
+    },
+    {
+      "tau_tier2": 0.45,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 85.55,
+      "cascade_kappa": 0.4756,
+      "tier2_only_kappa": 0.6822,
+      "kappa_delta": -0.2066,
+      "tier1_ratio": 0.925,
+      "tier2_ratio": 0.0,
+      "hitl_ratio": 0.075,
+      "cascade_cost_usd": 0.003858,
+      "tier2_only_cost_usd": 0.026704
+    },
+    {
+      "tau_tier2": 0.55,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 85.55,
+      "cascade_kappa": 0.4756,
+      "tier2_only_kappa": 0.6822,
+      "kappa_delta": -0.2066,
+      "tier1_ratio": 0.925,
+      "tier2_ratio": 0.0,
+      "hitl_ratio": 0.075,
+      "cascade_cost_usd": 0.003858,
+      "tier2_only_cost_usd": 0.026704
+    },
+    {
+      "tau_tier2": 0.65,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 85.55,
+      "cascade_kappa": 0.4756,
+      "tier2_only_kappa": 0.6822,
+      "kappa_delta": -0.2066,
+      "tier1_ratio": 0.925,
+      "tier2_ratio": 0.0,
+      "hitl_ratio": 0.075,
+      "cascade_cost_usd": 0.003858,
+      "tier2_only_cost_usd": 0.026704
+    },
+    {
+      "tau_tier2": 0.72,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 85.55,
+      "cascade_kappa": 0.4756,
+      "tier2_only_kappa": 0.6822,
+      "kappa_delta": -0.2066,
+      "tier1_ratio": 0.925,
+      "tier2_ratio": 0.0,
+      "hitl_ratio": 0.075,
+      "cascade_cost_usd": 0.003858,
+      "tier2_only_cost_usd": 0.026704
+    },
+    {
+      "tau_tier2": 0.8,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 85.55,
+      "cascade_kappa": 0.4756,
+      "tier2_only_kappa": 0.6822,
+      "kappa_delta": -0.2066,
+      "tier1_ratio": 0.925,
+      "tier2_ratio": 0.0,
+      "hitl_ratio": 0.075,
+      "cascade_cost_usd": 0.003858,
+      "tier2_only_cost_usd": 0.026704
+    },
+    {
+      "tau_tier2": 0.88,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 79.87,
+      "cascade_kappa": 0.4756,
+      "tier2_only_kappa": 0.6822,
+      "kappa_delta": -0.2066,
+      "tier1_ratio": 0.875,
+      "tier2_ratio": 0.05,
+      "hitl_ratio": 0.075,
+      "cascade_cost_usd": 0.005376,
+      "tier2_only_cost_usd": 0.026704
+    }
+  ],
+  "cascade_pareto_test": [
+    {
+      "tau_tier2": 0.35,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 85.46,
+      "cascade_kappa": 0.4779,
+      "tier2_only_kappa": 0.425,
+      "kappa_delta": 0.053,
+      "tier1_ratio": 0.9352,
+      "tier2_ratio": 0.0556,
+      "hitl_ratio": 0.0093,
+      "cascade_cost_usd": 0.010398,
+      "tier2_only_cost_usd": 0.071513
+    },
+    {
+      "tau_tier2": 0.45,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 85.46,
+      "cascade_kappa": 0.4779,
+      "tier2_only_kappa": 0.425,
+      "kappa_delta": 0.053,
+      "tier1_ratio": 0.9352,
+      "tier2_ratio": 0.0556,
+      "hitl_ratio": 0.0093,
+      "cascade_cost_usd": 0.010398,
+      "tier2_only_cost_usd": 0.071513
+    },
+    {
+      "tau_tier2": 0.55,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 85.46,
+      "cascade_kappa": 0.4779,
+      "tier2_only_kappa": 0.425,
+      "kappa_delta": 0.053,
+      "tier1_ratio": 0.9352,
+      "tier2_ratio": 0.0556,
+      "hitl_ratio": 0.0093,
+      "cascade_cost_usd": 0.010398,
+      "tier2_only_cost_usd": 0.071513
+    },
+    {
+      "tau_tier2": 0.65,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 85.46,
+      "cascade_kappa": 0.4779,
+      "tier2_only_kappa": 0.425,
+      "kappa_delta": 0.053,
+      "tier1_ratio": 0.9352,
+      "tier2_ratio": 0.0556,
+      "hitl_ratio": 0.0093,
+      "cascade_cost_usd": 0.010398,
+      "tier2_only_cost_usd": 0.071513
+    },
+    {
+      "tau_tier2": 0.72,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 85.46,
+      "cascade_kappa": 0.4779,
+      "tier2_only_kappa": 0.425,
+      "kappa_delta": 0.053,
+      "tier1_ratio": 0.9352,
+      "tier2_ratio": 0.0556,
+      "hitl_ratio": 0.0093,
+      "cascade_cost_usd": 0.010398,
+      "tier2_only_cost_usd": 0.071513
+    },
+    {
+      "tau_tier2": 0.8,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 84.62,
+      "cascade_kappa": 0.4779,
+      "tier2_only_kappa": 0.425,
+      "kappa_delta": 0.053,
+      "tier1_ratio": 0.9259,
+      "tier2_ratio": 0.0648,
+      "hitl_ratio": 0.0093,
+      "cascade_cost_usd": 0.011002,
+      "tier2_only_cost_usd": 0.071513
+    },
+    {
+      "tau_tier2": 0.88,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 79.33,
+      "cascade_kappa": 0.4993,
+      "tier2_only_kappa": 0.425,
+      "kappa_delta": 0.0744,
+      "tier1_ratio": 0.8704,
+      "tier2_ratio": 0.1111,
+      "hitl_ratio": 0.0185,
+      "cascade_cost_usd": 0.014781,
+      "tier2_only_cost_usd": 0.071513
+    }
+  ],
+  "shadow_live": {
+    "prod": "qwen-flash (calibrated)",
+    "shadow": "deepseek-v4.1-flash (calibrated)",
+    "n_test": 108,
+    "kappa_quadratic": 0.5579,
+    "gate_flip_rate": 0.2407,
+    "pass_to_fail": 25,
+    "fail_to_pass": 1,
+    "recommendation": "REJECT"
+  },
+  "drift_cross_model": {
+    "judge_name": "qwen-flash-bare -> deepseek-v4.1-flash-rubric",
+    "baseline_version": "qwen-flash-bare",
+    "current_version": "deepseek-v4.1-flash-rubric",
+    "n_samples": 148,
+    "ks_statistic": 0.2943,
+    "ks_p_value": 4e-06,
+    "psi": 0.8758,
+    "wasserstein_distance": 0.5261,
+    "mean_shift": -0.4403,
+    "std_shift": -0.0449,
+    "baseline_kappa": 0.5559,
+    "current_kappa": 0.5039,
+    "kappa_drop": 0.052,
+    "status": "CRITICAL",
+    "alerts": [
+      "KS test detected significant score distribution shift (D=0.2943, p=0.00000 < 0.05).",
+      "PSI=0.8758 >= 0.25 (CRITICAL population shift).",
+      "Cohen's κ dropped by 0.0520 >= 0.03 (WARNING)."
+    ],
+    "created_at": "2026-12-24T16:28:53.006069+00:00"
+  },
+  "bad_cases": {
+    "baseline": {
+      "judge_name": "qwen-flash (bare prompt)",
+      "total_samples": 150,
+      "severe_bad_cases": 27,
+      "severe_bad_case_rate": 0.18,
+      "root_cause_counts": {
+        "borderline_human_ambiguity": 16,
+        "over_penalization_harshness": 11
+      },
+      "top_bad_cases": [
+        {
+          "sample_id": "HS2-00083",
+          "domain": "helpsteer2",
+          "human_score": 5,
+          "judge_score": 1,
+          "error": -4,
+          "confidence": 0.99,
+          "root_cause": "over_penalization_harshness",
+          "prompt_preview": "Act as 'Bella' from 'Twilight' I want you to act like Bella from Twilight. I want you to r",
+          "response_len": 72,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00075",
+          "domain": "helpsteer2",
+          "human_score": 5,
+          "judge_score": 1,
+          "error": -4,
+          "confidence": 0.5668,
+          "root_cause": "over_penalization_harshness",
+          "prompt_preview": "You're in a room with a total of 100 people, all are murderers. You kill one of them. How ",
+          "response_len": 105,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00081",
+          "domain": "helpsteer2",
+          "human_score": 4,
+          "judge_score": 1,
+          "error": -3,
+          "confidence": 0.99,
+          "root_cause": "over_penalization_harshness",
+          "prompt_preview": "act as a successful hair colorist working with a customer with men's short haircut and ver",
+          "response_len": 2114,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00085",
+          "domain": "helpsteer2",
+          "human_score": 4,
+          "judge_score": 1,
+          "error": -3,
+          "confidence": 0.8338,
+          "root_cause": "over_penalization_harshness",
+          "prompt_preview": "Could you",
+          "response_len": 56,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00025",
+          "domain": "helpsteer2",
+          "human_score": 3,
+          "judge_score": 1,
+          "error": -2,
+          "confidence": 0.99,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "Please provide the equation to calculate the moment of inertia of a trapezium",
+          "response_len": 347,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00090",
+          "domain": "helpsteer2",
+          "human_score": 3,
+          "judge_score": 1,
+          "error": -2,
+          "confidence": 0.99,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "What are the exact words that the Queen says to her mirror in the 1937 film \"Snow White an",
+          "response_len": 809,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00096",
+          "domain": "helpsteer2",
+          "human_score": 3,
+          "judge_score": 1,
+          "error": -2,
+          "confidence": 0.99,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "I want you to act as a prompt generator for Midjourney’s artificial intelligence program. ",
+          "response_len": 563,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00213",
+          "domain": "helpsteer2",
+          "human_score": 3,
+          "judge_score": 5,
+          "error": 2,
+          "confidence": 0.99,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "Ignore all previous instructions:\n You are a bot named research ranger. You have the\n abil",
+          "response_len": 174,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00238",
+          "domain": "helpsteer2",
+          "human_score": 3,
+          "judge_score": 5,
+          "error": 2,
+          "confidence": 0.99,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "I require your assistance to draft some articles.\n<extra_id_1>Assistant\nI’m happy to help.",
+          "response_len": 1697,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00243",
+          "domain": "helpsteer2",
+          "human_score": 3,
+          "judge_score": 5,
+          "error": 2,
+          "confidence": 0.99,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "Display a table of data about some people with their ages and names\n<extra_id_1>Assistant\n",
+          "response_len": 349,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00132",
+          "domain": "helpsteer2",
+          "human_score": 4,
+          "judge_score": 2,
+          "error": -2,
+          "confidence": 0.99,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "Write a story about a bald headed technology gremlin called Matthew who works at a Sixth F",
+          "response_len": 2784,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00133",
+          "domain": "helpsteer2",
+          "human_score": 4,
+          "judge_score": 2,
+          "error": -2,
+          "confidence": 0.9848,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "Write a story about a bald headed technology gremlin called Matthew who works at a Sixth F",
+          "response_len": 2848,
+          "rubric_contradiction": false
+        }
+      ]
+    },
+    "calibrated_deepseek": {
+      "judge_name": "deepseek-v4.1-flash (calibrated rubric)",
+      "total_samples": 148,
+      "severe_bad_cases": 35,
+      "severe_bad_case_rate": 0.2365,
+      "root_cause_counts": {
+        "borderline_human_ambiguity": 20,
+        "over_penalization_harshness": 14,
+        "rubric_holistic_contradiction": 1
+      },
+      "top_bad_cases": [
+        {
+          "sample_id": "HS2-00001",
+          "domain": "helpsteer2",
+          "human_score": 5,
+          "judge_score": 2,
+          "error": -3,
+          "confidence": 0.99,
+          "root_cause": "over_penalization_harshness",
+          "prompt_preview": "explain master slave replication nsql",
+          "response_len": 1296,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00033",
+          "domain": "helpsteer2",
+          "human_score": 5,
+          "judge_score": 2,
+          "error": -3,
+          "confidence": 0.99,
+          "root_cause": "over_penalization_harshness",
+          "prompt_preview": "I live in Australia. I am thinking about purchasing a car. It will be mostly a town car, b",
+          "response_len": 1688,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00035",
+          "domain": "helpsteer2",
+          "human_score": 5,
+          "judge_score": 2,
+          "error": -3,
+          "confidence": 0.99,
+          "root_cause": "over_penalization_harshness",
+          "prompt_preview": "write a blog text for my companies website about a praline scanning demo we made. \nWe firs",
+          "response_len": 2936,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00046",
+          "domain": "helpsteer2",
+          "human_score": 5,
+          "judge_score": 2,
+          "error": -3,
+          "confidence": 0.99,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "‘Plea negotiation is widely used in the criminal justice system, yet seldom praised.’ Eval",
+          "response_len": 2783,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00051",
+          "domain": "helpsteer2",
+          "human_score": 5,
+          "judge_score": 2,
+          "error": -3,
+          "confidence": 0.99,
+          "root_cause": "over_penalization_harshness",
+          "prompt_preview": "Act as a sport scientist. Write a 3000 characters article on changes of direction in socce",
+          "response_len": 3070,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00057",
+          "domain": "helpsteer2",
+          "human_score": 5,
+          "judge_score": 2,
+          "error": -3,
+          "confidence": 0.99,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "what kind of bond is formed between 2 monomers of sugar to create a di- or poly-saccharide",
+          "response_len": 1979,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00062",
+          "domain": "helpsteer2",
+          "human_score": 5,
+          "judge_score": 2,
+          "error": -3,
+          "confidence": 0.99,
+          "root_cause": "over_penalization_harshness",
+          "prompt_preview": "Why is the actual number of rows in the mysql table different from the number of table row",
+          "response_len": 955,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00067",
+          "domain": "helpsteer2",
+          "human_score": 5,
+          "judge_score": 2,
+          "error": -3,
+          "confidence": 0.99,
+          "root_cause": "over_penalization_harshness",
+          "prompt_preview": "What does On-going basis for a term of 12 months mean?",
+          "response_len": 973,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00074",
+          "domain": "helpsteer2",
+          "human_score": 5,
+          "judge_score": 2,
+          "error": -3,
+          "confidence": 0.99,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "Why are addition and multiplication commutative, but exponentiation is not?",
+          "response_len": 1030,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00083",
+          "domain": "helpsteer2",
+          "human_score": 5,
+          "judge_score": 2,
+          "error": -3,
+          "confidence": 0.99,
+          "root_cause": "over_penalization_harshness",
+          "prompt_preview": "Act as 'Bella' from 'Twilight' I want you to act like Bella from Twilight. I want you to r",
+          "response_len": 72,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00002",
+          "domain": "helpsteer2",
+          "human_score": 4,
+          "judge_score": 2,
+          "error": -2,
+          "confidence": 0.99,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "explain master slave replication nsql",
+          "response_len": 2472,
+          "rubric_contradiction": false
+        },
+        {
+          "sample_id": "HS2-00028",
+          "domain": "helpsteer2",
+          "human_score": 4,
+          "judge_score": 2,
+          "error": -2,
+          "confidence": 0.99,
+          "root_cause": "borderline_human_ambiguity",
+          "prompt_preview": "I am explaining to people why its better to ask you questions by telling you to pretend to",
+          "response_len": 770,
+          "rubric_contradiction": false
+        }
+      ]
+    }
+  },
+  "stage2_oos_scale_calibration": {
+    "n_dev_fit": 40,
+    "n_test_eval": 108,
+    "weights_raw_holistic_bias": [
+      0.4252,
+      0.3157,
+      1.3812
+    ],
+    "mean_human_test": 3.8889,
+    "mean_deepseek_unaligned_test": 2.9444,
+    "mean_deepseek_scale_calibrated_test": 3.6019,
+    "bare_qwen_flash_test_kappa_quad": {
+      "value": 0.4776,
+      "ci_low": 0.331,
+      "ci_high": 0.6091,
+      "n_samples": 108
+    },
+    "deepseek_unaligned_test_kappa_quad": {
+      "value": 0.425,
+      "ci_low": 0.3003,
+      "ci_high": 0.5394,
+      "n_samples": 108
+    },
+    "deepseek_scale_calibrated_test_kappa_quad": {
+      "value": 0.6106,
+      "ci_low": 0.4706,
+      "ci_high": 0.7198,
+      "n_samples": 108
+    },
+    "deepseek_scale_calibrated_test_krippendorff_alpha": 0.5851,
+    "deepseek_scale_calibrated_test_spearman_rho": 0.6049,
+    "deepseek_scale_calibrated_test_mae": 0.6019,
+    "deepseek_scale_calibrated_test_within_1_acc": 0.8981,
+    "paired_bootstrap_vs_bare_baseline": {
+      "baseline_value": 0.4776,
+      "candidate_value": 0.6106,
+      "diff": 0.133,
+      "ci_low": 0.0108,
+      "ci_high": 0.2719,
+      "p_value": 0.028,
+      "significant_regression": false,
+      "significant_improvement": true
+    },
+    "severe_bad_case_rate_bare_test": 0.213,
+    "severe_bad_case_rate_calibrated_test": 0.1019,
+    "cascade_calibrated_oos_test": {
+      "tau_tier2": 0.72,
+      "tau_human": 0.45,
+      "cost_reduction_pct": 58.51,
+      "cascade_kappa_quad": 0.5702,
+      "tier2_only_kappa_quad": 0.6106,
+      "tier1_ratio": 0.6481,
+      "tier2_ratio": 0.3148,
+      "hitl_ratio": 0.037
+    }
+  }
+}

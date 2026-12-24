@@ -1,6 +1,6 @@
 # JudgeLab Judge Profiles & Provider Configuration
-# Switch any profile `provider` to `openai_compatible` and set `base_url` / `api_key_env`
-# to run against live vLLM (Qwen3), DeepSeek, Qwen (DashScope), GLM, or OpenAI endpoints.
+# Switch any profile `provider` to `openai_compatible` or run live-* profiles
+# against real vLLM (Qwen3), Ollama, DeepSeek, DashScope Qwen, or Zhipu GLM endpoints.
 
 judges:
   baseline-uncalibrated:
@@ -8,15 +8,18 @@ judges:
     model_name: qwen3-8b-base
     model_family: qwen
     tier: tier1
+    supports_logprobs: true
     cost_per_1k_input_usd: 0.00005
     cost_per_1k_output_usd: 0.00010
-    description: "Uncalibrated baseline prompt judge (no checklist rubric, no debiasing)"
+    description: "Uncalibrated baseline prompt judge (no checklist rubric, no debiasing, higher parse error)"
     sim_params:
-      noise_std: 0.92
-      position_bias_prob: 0.24
-      length_bias_per_1k_chars: 1.65
-      self_preference_boost: 0.42
-      calibration_quality: 0.54
+      noise_std: 1.25
+      position_bias_prob: 0.26
+      length_bias_per_1k_chars: 1.55
+      self_preference_boost: 0.44
+      calibration_quality: 0.52
+      parse_error_rate: 0.025
+      rubric_contradiction_rate: 0.12
       seed: 101
 
   calibrated-qwen3-8b:
@@ -24,15 +27,18 @@ judges:
     model_name: qwen3-8b-instruct
     model_family: qwen
     tier: tier1
+    supports_logprobs: true
     cost_per_1k_input_usd: 0.00005
     cost_per_1k_output_usd: 0.00010
-    description: "Calibrated Tier-1 fast judge (vLLM Qwen3-8B profile) with checklist rubric"
+    description: "Calibrated Tier-1 fast judge (vLLM Qwen3-8B profile) with Checklist Decomposition"
     sim_params:
-      noise_std: 0.56
-      position_bias_prob: 0.11
-      length_bias_per_1k_chars: 0.22
-      self_preference_boost: 0.14
-      calibration_quality: 0.74
+      noise_std: 0.88
+      position_bias_prob: 0.13
+      length_bias_per_1k_chars: 0.42
+      self_preference_boost: 0.16
+      calibration_quality: 0.72
+      parse_error_rate: 0.004
+      rubric_contradiction_rate: 0.06
       seed: 202
 
   strong-deepseek-r1:
@@ -40,15 +46,18 @@ judges:
     model_name: deepseek-r1
     model_family: deepseek
     tier: tier2
+    supports_logprobs: false
     cost_per_1k_input_usd: 0.00055
     cost_per_1k_output_usd: 0.00219
-    description: "Strong Tier-2 frontier judge (DeepSeek-R1 profile) with checklist rubric"
+    description: "Strong Tier-2 frontier reasoning judge (DeepSeek-R1 profile, logprob-free consistency confidence)"
     sim_params:
-      noise_std: 0.34
+      noise_std: 0.52
       position_bias_prob: 0.05
-      length_bias_per_1k_chars: 0.10
+      length_bias_per_1k_chars: 0.18
       self_preference_boost: 0.12
-      calibration_quality: 0.87
+      calibration_quality: 0.82
+      parse_error_rate: 0.002
+      rubric_contradiction_rate: 0.03
       seed: 303
 
   strong-glm4-plus:
@@ -56,15 +65,18 @@ judges:
     model_name: glm-4-plus
     model_family: glm
     tier: tier2
+    supports_logprobs: true
     cost_per_1k_input_usd: 0.00070
     cost_per_1k_output_usd: 0.00140
     description: "Strong Tier-2 heterogeneous judge (GLM-4-Plus profile) for cross-family jury"
     sim_params:
-      noise_std: 0.36
+      noise_std: 0.56
       position_bias_prob: 0.06
-      length_bias_per_1k_chars: 0.11
+      length_bias_per_1k_chars: 0.20
       self_preference_boost: 0.11
-      calibration_quality: 0.85
+      calibration_quality: 0.80
+      parse_error_rate: 0.002
+      rubric_contradiction_rate: 0.03
       seed: 404
 
   strong-qwen3-72b:
@@ -72,36 +84,113 @@ judges:
     model_name: qwen3-72b-instruct
     model_family: qwen
     tier: tier2
+    supports_logprobs: true
     cost_per_1k_input_usd: 0.00040
     cost_per_1k_output_usd: 0.00120
     description: "Strong Tier-2 judge (vLLM Qwen3-72B profile) for cross-family jury"
     sim_params:
-      noise_std: 0.35
+      noise_std: 0.54
       position_bias_prob: 0.05
-      length_bias_per_1k_chars: 0.09
+      length_bias_per_1k_chars: 0.18
       self_preference_boost: 0.13
-      calibration_quality: 0.86
+      calibration_quality: 0.81
+      parse_error_rate: 0.002
+      rubric_contradiction_rate: 0.03
       seed: 505
 
-  # Example live OpenAI-compatible vLLM / Commercial API profiles:
+  # --- Live OpenAI-Compatible Real LLM Profiles ---
   live-vllm-qwen3-8b:
     provider: openai_compatible
     model_name: Qwen/Qwen3-8B-Instruct
     model_family: qwen
     tier: tier1
+    supports_logprobs: true
     base_url: "http://localhost:8000/v1"
     api_key_env: "VLLM_API_KEY"
     cost_per_1k_input_usd: 0.00005
     cost_per_1k_output_usd: 0.00010
     description: "Live local vLLM Qwen3-8B server"
 
+  live-ollama-qwen3:
+    provider: openai_compatible
+    model_name: qwen3:8b
+    model_family: qwen
+    tier: tier1
+    supports_logprobs: false
+    base_url: "http://localhost:11434/v1"
+    api_key_env: "OLLAMA_API_KEY"
+    cost_per_1k_input_usd: 0.00001
+    cost_per_1k_output_usd: 0.00002
+    description: "Live local Ollama Qwen3-8B server"
+
   live-deepseek:
     provider: openai_compatible
     model_name: deepseek-chat
     model_family: deepseek
     tier: tier2
+    supports_logprobs: true
+    base_url: "https://api.deepseek.com/v1"
+    api_key_env: "DEEPSEEK_API_KEY"
+    cost_per_1k_input_usd: 0.00027
+    cost_per_1k_output_usd: 0.00110
+    description: "Live DeepSeek-V3 API judge"
+
+  live-deepseek-r1:
+    provider: openai_compatible
+    model_name: deepseek-reasoner
+    model_family: deepseek
+    tier: tier2
+    supports_logprobs: false
     base_url: "https://api.deepseek.com/v1"
     api_key_env: "DEEPSEEK_API_KEY"
     cost_per_1k_input_usd: 0.00055
     cost_per_1k_output_usd: 0.00219
-    description: "Live DeepSeek API judge"
+    description: "Live DeepSeek-R1 reasoning judge (uses checklist-holistic consistency confidence)"
+
+  live-dashscope-deepseek-v4-1-flash:
+    provider: openai_compatible
+    model_name: deepseek-v4.1-flash
+    model_family: deepseek
+    tier: tier2
+    supports_logprobs: true
+    base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    api_key_env: "DASHSCOPE_API_KEY"
+    cost_per_1k_input_usd: 0.00014
+    cost_per_1k_output_usd: 0.00028
+    description: "Live Alibaba Cloud DashScope DeepSeek-V4.1-Flash judge (logprobs supported)"
+
+  live-dashscope-qwen-flash:
+    provider: openai_compatible
+    model_name: qwen-flash
+    model_family: qwen
+    tier: tier1
+    supports_logprobs: true
+    base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    api_key_env: "DASHSCOPE_API_KEY"
+    cost_per_1k_input_usd: 0.00002
+    cost_per_1k_output_usd: 0.00006
+    description: "Live Alibaba Cloud DashScope Qwen-Flash fast Tier-1 judge (logprobs supported)"
+
+  live-dashscope-qwen-plus:
+    provider: openai_compatible
+    model_name: qwen-plus
+    model_family: qwen
+    tier: tier2
+    supports_logprobs: true
+    base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    api_key_env: "DASHSCOPE_API_KEY"
+    cost_per_1k_input_usd: 0.00011
+    cost_per_1k_output_usd: 0.00028
+    description: "Live Alibaba Cloud DashScope Qwen-Plus judge (heterogeneous cross-family panel)"
+
+  live-zhipu-glm:
+    provider: openai_compatible
+    model_name: glm-4-plus
+    model_family: glm
+    tier: tier2
+    supports_logprobs: false
+    base_url: "https://open.bigmodel.cn/api/paas/v4"
+    api_key_env: "ZHIPU_API_KEY"
+    cost_per_1k_input_usd: 0.00070
+    cost_per_1k_output_usd: 0.00140
+    description: "Live Zhipu GLM-4-Plus API judge"

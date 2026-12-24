@@ -1,4 +1,4 @@
-"""FastAPI REST API & Interactive Web Dashboard for JudgeLab."""
+"""Production-hardened FastAPI REST API, Prometheus /metrics, Shadow Mode, DLQ & Web Dashboard."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from judgelab.bias.length import LengthBiasAuditor
@@ -19,12 +19,16 @@ from judgelab.drift.monitor import DriftMonitor
 from judgelab.gate.regression_gate import GatePolicy, JudgeRegressionGate
 from judgelab.hitl.queue import HITLQueueService
 from judgelab.metrics.agreement import evaluate_agreement
+from judgelab.metrics.bad_cases import analyze_bad_cases
+from judgelab.metrics.calibration import ConfidenceCalibrator
 from judgelab.models import GoldenSample, RubricMode, RubricSpec
 from judgelab.providers.registry import JudgeProviderRegistry
 from judgelab.rubric.generator import RubricGenerator
 from judgelab.rubric.linter import lint_rubric
 from judgelab.rubric.registry import RubricRegistry
+from judgelab.shadow.runner import ShadowModeRunner
 from judgelab.storage import JudgeLabStorage
+from judgelab.tracking.prometheus import PrometheusMetrics
 from judgelab.tracking.tracker import ExperimentTracker
 
 
@@ -43,14 +47,16 @@ class ApproveRubricRequest(BaseModel):
 class EvaluateRequest(BaseModel):
     judge_name: str = "strong-deepseek-r1"
     rubric_id: str | None = "agent_general_pointwise"
-    limit: int = Field(default=120, ge=10, le=400)
+    limit: int = Field(default=150, ge=10, le=400)
+    max_concurrency: int = Field(default=16, ge=1, le=64)
+    use_cache: bool = True
 
 
 class BiasAuditRequest(BaseModel):
     judge_name: str = "calibrated-qwen3-8b"
     escalation_judge: str = "strong-deepseek-r1"
     rubric_id: str | None = "agent_general_pointwise"
-    limit: int = Field(default=100, ge=10, le=400)
+    limit: int = Field(default=120, ge=10, le=400)
     strategy: Literal["tie", "confidence_weighted", "escalate"] = "escalate"
 
 
@@ -59,8 +65,22 @@ class CascadeRequest(BaseModel):
     tier2_judge: str = "strong-deepseek-r1"
     rubric_id: str | None = "agent_general_pointwise"
     tau_tier2: float = 0.62
-    tau_human: float = 0.40
-    limit: int = Field(default=120, ge=10, le=400)
+    tau_human: float = 0.42
+    limit: int = Field(default=150, ge=10, le=400)
+
+
+class ShadowRequest(BaseModel):
+    production_judge: str = "calibrated-qwen3-8b"
+    shadow_judge: str = "strong-deepseek-r1"
+    rubric_id: str | None = "agent_general_pointwise"
+    pass_threshold: int = Field(default=4, ge=1, le=5)
+    limit: int = Field(default=120, ge=20, le=400)
+
+
+class CalibrateRequest(BaseModel):
+    judge_name: str = "calibrated-qwen3-8b"
+    rubric_id: str | None = "agent_general_pointwise"
+    method: Literal["platt_scaling", "temperature_scaling"] = "platt_scaling"
 
 
 class HITLResolveRequest(BaseModel):
@@ -73,7 +93,7 @@ class DriftSimulateRequest(BaseModel):
     judge_name: str = "strong-deepseek-r1"
     drift_mean_shift: float = 0.45
     drift_scale_factor: float = 0.80
-    limit: int = Field(default=120, ge=20, le=400)
+    limit: int = Field(default=150, ge=20, le=400)
 
 
 class ScoreRequest(BaseModel):
@@ -99,6 +119,7 @@ def create_app(
     drift_monitor = DriftMonitor(storage)
     tracker = ExperimentTracker(storage)
     gate_policy = GatePolicy.from_yaml(root / "configs" / "gate_policy.yaml")
+    prom = PrometheusMetrics()
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI):
@@ -108,8 +129,8 @@ def create_app(
 
     app = FastAPI(
         title="JudgeLab API",
-        description="LLM-as-a-Judge Consistency Calibration, Bias Governance & Drift Monitoring Platform",
-        version="0.1.0",
+        description="Production LLM-as-a-Judge Consistency Calibration, Bias Governance, Shadow Rollout & Drift Monitoring",
+        version="0.2.0",
         lifespan=_lifespan,
     )
 
@@ -118,10 +139,15 @@ def create_app(
         html_path = Path(__file__).parent / "dashboard.html"
         return HTMLResponse(html_path.read_text(encoding="utf-8"))
 
+    @app.get("/metrics", response_class=PlainTextResponse)
+    async def prometheus_metrics() -> PlainTextResponse:
+        return PlainTextResponse(prom.render_prometheus_text(), media_type="text/plain; version=0.0.4")
+
     @app.get("/api/v1/health")
     async def health() -> dict[str, Any]:
         return {
             "status": "ok",
+            "version": "0.2.0",
             "judges": [p.name for p in provider_registry.list_profiles()],
         }
 
@@ -164,30 +190,81 @@ def create_app(
     async def lint_rubric_endpoint(spec: RubricSpec) -> dict[str, Any]:
         return lint_rubric(spec).model_dump()
 
-    # --- Agreement Evaluation ---
+    # --- Agreement Evaluation + Telemetry + Bad Cases ---
     @app.post("/api/v1/evaluate")
     async def run_evaluate(req: EvaluateRequest) -> dict[str, Any]:
         await rubric_registry.sync_from_dir()
         provider = provider_registry.get_provider(req.judge_name)
         rubric = await rubric_registry.get(req.rubric_id) if req.rubric_id else None
         samples = load_golden_set(root / "data" / "golden_set_400.jsonl", limit=req.limit)
-        report, _ = await evaluate_agreement(provider, samples, rubric=rubric, n_bootstrap=300)
+        report, judgments = await evaluate_agreement(
+            provider,
+            samples,
+            rubric=rubric,
+            n_bootstrap=300,
+            max_concurrency=req.max_concurrency,
+            storage=storage,
+            use_cache=req.use_cache,
+        )
+        prom.set_judge_kappa(req.judge_name, report.cohen_kappa_quadratic.value)
+        for j in judgments:
+            prom.observe_request(
+                req.judge_name, latency_ms=j.latency_ms, cost_usd=j.cost_usd, cache_hit=j.cache_hit
+            )
+        if report.telemetry.dlq_count:
+            for _ in range(report.telemetry.dlq_count):
+                prom.observe_request(req.judge_name, dlq=True)
+
         await tracker.log_run(
             "agreement",
             req.judge_name,
             rubric_id=req.rubric_id,
-            params={"limit": req.limit},
+            params={"limit": req.limit, "max_concurrency": req.max_concurrency},
             metrics={
                 "cohen_kappa_quadratic": report.cohen_kappa_quadratic.value,
                 "krippendorff_alpha": report.krippendorff_alpha_ordinal.value,
                 "spearman_rho": report.spearman_rho.value,
                 "ece": report.ece,
+                "cache_hit_rate": report.telemetry.cache_hit_rate,
+                "parse_failure_rate": report.telemetry.parse_failure_rate,
             },
             artifact=report.model_dump(),
         )
         return report.model_dump()
 
-    # --- Bias Audit ---
+    @app.post("/api/v1/bad-cases")
+    async def run_bad_cases(req: EvaluateRequest) -> dict[str, Any]:
+        await rubric_registry.sync_from_dir()
+        provider = provider_registry.get_provider(req.judge_name)
+        rubric = await rubric_registry.get(req.rubric_id) if req.rubric_id else None
+        samples = load_golden_set(root / "data" / "golden_set_400.jsonl", limit=req.limit)
+        _, judgments = await evaluate_agreement(
+            provider, samples, rubric=rubric, n_bootstrap=100, storage=storage, use_cache=req.use_cache
+        )
+        summary = analyze_bad_cases(req.judge_name, provider.model_family, samples, judgments)
+        return summary.model_dump()
+
+    @app.post("/api/v1/calibrate")
+    async def run_calibration(req: CalibrateRequest) -> dict[str, Any]:
+        await rubric_registry.sync_from_dir()
+        provider = provider_registry.get_provider(req.judge_name)
+        rubric = await rubric_registry.get(req.rubric_id) if req.rubric_id else None
+        dev = load_golden_set(root / "data" / "golden_set_400.jsonl", split="dev")
+        test = load_golden_set(root / "data" / "golden_set_400.jsonl", split="test")
+        _, dev_j = await evaluate_agreement(provider, dev, rubric=rubric, n_bootstrap=50, storage=storage)
+        _, test_j = await evaluate_agreement(provider, test, rubric=rubric, n_bootstrap=50, storage=storage)
+        dev_map = {s.sample_id: s.human_score_a for s in dev}
+        test_map = {s.sample_id: s.human_score_a for s in test}
+        cal = ConfidenceCalibrator(method=req.method)
+        rep = cal.fit_and_evaluate(
+            [j.confidence for j in dev_j],
+            [1 if j.score == dev_map[j.sample_id] else 0 for j in dev_j],
+            [j.confidence for j in test_j],
+            [1 if j.score == test_map[j.sample_id] else 0 for j in test_j],
+        )
+        return rep.model_dump()
+
+    # --- Bias Audit (5-Fold OOS Length Debiasing + Concurrent Position & Self-Pref) ---
     @app.post("/api/v1/bias/audit")
     async def run_bias_audit(req: BiasAuditRequest) -> dict[str, Any]:
         await rubric_registry.sync_from_dir()
@@ -201,7 +278,7 @@ def create_app(
         pos_report, _ = await pos_auditor.audit(samples, rubric=rubric, strategy=req.strategy)
 
         len_auditor = LengthBiasAuditor(provider)
-        len_report = await len_auditor.audit(lc_pairs, rubric=rubric)
+        len_report = await len_auditor.audit(lc_pairs, rubric=rubric, cv_folds=5)
 
         jury = [
             provider_registry.get_provider("strong-deepseek-r1"),
@@ -224,6 +301,7 @@ def create_app(
                 "raw_flip_rate": pos_report.raw_flip_rate,
                 "mitigated_flip_rate": pos_report.mitigated_flip_rate,
                 "length_slope": len_report.ols_slope_per_1k_chars,
+                "oos_debiased_length_slope": len_report.debiased_ols_slope_per_1k_chars,
                 "self_preference_index": sp_report.self_preference_index,
             },
             artifact=payload,
@@ -241,7 +319,9 @@ def create_app(
         router = CascadeRouter(
             t1, t2, tau_tier2=req.tau_tier2, tau_human=req.tau_human, storage=storage
         )
-        summary, _ = await router.run_batch(samples, rubric=rubric, enqueue_hitl=True)
+        summary, decisions = await router.run_batch(samples, rubric=rubric, enqueue_hitl=True)
+        for d in decisions:
+            prom.observe_request(req.tier1_judge, cost_usd=d.total_cost_usd, tier=d.final_tier)
         opt = ThresholdOptimizer(t1, t2)
         pareto = await opt.optimize(samples, rubric=rubric, tau_human=req.tau_human)
         payload = {
@@ -260,6 +340,27 @@ def create_app(
             artifact=payload,
         )
         return payload
+
+    # --- Shadow Mode Rollout ---
+    @app.post("/api/v1/shadow/run")
+    async def run_shadow(req: ShadowRequest) -> dict[str, Any]:
+        await rubric_registry.sync_from_dir()
+        prod = provider_registry.get_provider(req.production_judge)
+        shadow = provider_registry.get_provider(req.shadow_judge)
+        rubric = await rubric_registry.get(req.rubric_id) if req.rubric_id else None
+        samples = load_golden_set(root / "data" / "golden_set_400.jsonl", limit=req.limit)
+        runner = ShadowModeRunner(prod, shadow, pass_threshold=req.pass_threshold, storage=storage)
+        report = await runner.run(samples, prod_rubric=rubric, shadow_rubric=rubric)
+        return report.model_dump()
+
+    @app.get("/api/v1/shadow/reports")
+    async def list_shadow_reports() -> list[dict[str, Any]]:
+        return [r.model_dump() for r in await storage.list_shadow_reports()]
+
+    # --- DLQ Inspection ---
+    @app.get("/api/v1/dlq")
+    async def list_dlq(limit: int = 50) -> list[dict[str, Any]]:
+        return [d.model_dump() for d in await storage.list_dlq(limit=limit)]
 
     # --- HITL Queue ---
     @app.get("/api/v1/hitl/queue")
@@ -286,7 +387,7 @@ def create_app(
         pending = await hitl_service.list_items(status="pending", limit=100)
         return hitl_service.export_to_label_studio(pending)
 
-    # --- Drift Monitoring ---
+    # --- Drift Monitoring (Labeled Golden Set + Unlabeled Online Traffic) ---
     @app.post("/api/v1/drift/simulate")
     async def simulate_drift(req: DriftSimulateRequest) -> dict[str, Any]:
         await rubric_registry.sync_from_dir()
@@ -300,8 +401,8 @@ def create_app(
                 "drift_scale_factor": req.drift_scale_factor,
             },
         )
-        base_rep, base_j = await evaluate_agreement(base_prov, samples, rubric=rubric, n_bootstrap=200)
-        cur_rep, cur_j = await evaluate_agreement(drifted_prov, samples, rubric=rubric, n_bootstrap=200)
+        base_rep, base_j = await evaluate_agreement(base_prov, samples, rubric=rubric, n_bootstrap=150)
+        cur_rep, cur_j = await evaluate_agreement(drifted_prov, samples, rubric=rubric, n_bootstrap=150)
         report = drift_monitor.compare(
             req.judge_name,
             [j.raw_score for j in base_j],
@@ -311,8 +412,37 @@ def create_app(
             baseline_version="v1.0-baseline",
             current_version=f"v1.1-shift({req.drift_mean_shift:+.2f})",
         )
+        prom.set_drift_psi(req.judge_name, report.psi)
         await drift_monitor.record_report(report)
         return report.model_dump()
+
+    @app.post("/api/v1/drift/online")
+    async def simulate_online_drift(req: DriftSimulateRequest) -> dict[str, Any]:
+        await rubric_registry.sync_from_dir()
+        rubric = await rubric_registry.get("agent_general_pointwise")
+        samples = load_golden_set(root / "data" / "golden_set_400.jsonl", limit=req.limit)
+        base_prov = provider_registry.get_provider(req.judge_name)
+        drifted_prov = provider_registry.get_provider(
+            req.judge_name,
+            sim_overrides={
+                "drift_mean_shift": req.drift_mean_shift,
+                "drift_scale_factor": req.drift_scale_factor,
+                "noise_std": 0.95,
+            },
+        )
+        _, base_j = await evaluate_agreement(base_prov, samples, rubric=rubric, n_bootstrap=50)
+        cur_rep, cur_j = await evaluate_agreement(drifted_prov, samples, rubric=rubric, n_bootstrap=50)
+        online_rep = drift_monitor.compare_unlabeled_online(
+            req.judge_name,
+            [j.raw_score for j in base_j],
+            [j.raw_score for j in cur_j],
+            [j.confidence for j in base_j],
+            [j.confidence for j in cur_j],
+            escalation_rate_baseline=0.22,
+            escalation_rate_online=0.39,
+            parse_failure_rate_online=cur_rep.telemetry.parse_failure_rate,
+        )
+        return online_rep.model_dump()
 
     @app.get("/api/v1/drift/reports")
     async def list_drift_reports() -> list[dict[str, Any]]:
@@ -325,7 +455,7 @@ def create_app(
         provider = provider_registry.get_provider(req.judge_name)
         rubric = await rubric_registry.get(req.rubric_id) if req.rubric_id else None
         samples = load_golden_set(root / "data" / "golden_set_400.jsonl", limit=req.limit)
-        agreement, _ = await evaluate_agreement(provider, samples, rubric=rubric, n_bootstrap=300)
+        agreement, _ = await evaluate_agreement(provider, samples, rubric=rubric, n_bootstrap=250)
         gate = JudgeRegressionGate(gate_policy)
         result = gate.evaluate(agreement)
         return result.model_dump()
@@ -334,7 +464,7 @@ def create_app(
     async def list_experiments(limit: int = 30) -> list[dict[str, Any]]:
         return [r.model_dump() for r in await storage.list_experiments(limit=limit)]
 
-    # --- Real-time Calibrated Scoring Endpoint (for AgentBench-Lite integration) ---
+    # --- Real-time Calibrated Scoring Endpoint (for AgentBench-Lite Layer 4 Grader) ---
     @app.post("/api/v1/judge/score")
     async def judge_score(req: ScoreRequest) -> dict[str, Any]:
         await rubric_registry.sync_from_dir()
@@ -352,12 +482,14 @@ def create_app(
             high_stakes=req.high_stakes,
         )
         dec = await router.judge_single(sample, rubric=rubric, simulate_human_on_tier3=False)
+        prom.observe_request(req.tier1_judge, cost_usd=dec.total_cost_usd, tier=dec.final_tier)
         return {
             "score_1_to_5": dec.final_score,
             "score": round((dec.final_score - 1) / 4.0, 4),
             "tier": dec.final_tier,
             "tier1_confidence": dec.tier1_confidence,
             "tier2_confidence": dec.tier2_confidence,
+            "escalated_reason": dec.escalated_reason,
             "cost_usd": dec.total_cost_usd,
         }
 

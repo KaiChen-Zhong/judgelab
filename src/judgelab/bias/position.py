@@ -1,4 +1,4 @@
-"""Position Bias detection (dual-order Pairwise + McNemar test) and mitigation."""
+"""Position Bias detection (concurrent dual-order Pairwise + McNemar test) and mitigation."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from judgelab.models import (
     RubricSpec,
 )
 from judgelab.providers.base import BaseJudgeProvider
+from judgelab.runtime.executor import BatchExecutor
 
 
 def _invert_winner(w: Literal["A", "B", "tie"]) -> Literal["A", "B", "tie"]:
@@ -24,18 +25,17 @@ def _invert_winner(w: Literal["A", "B", "tie"]) -> Literal["A", "B", "tie"]:
 
 
 class PositionBiasAuditor:
-    """
-    Audits and mitigates position bias via Dual-Order Pairwise Evaluation:
-    evaluates both (A, B) and (B, A) and resolves order conflicts.
-    """
+    """Concurrent Dual-Order Pairwise evaluator auditing and mitigating position bias."""
 
     def __init__(
         self,
         provider: BaseJudgeProvider,
         escalation_provider: BaseJudgeProvider | None = None,
+        max_concurrency: int = 16,
     ) -> None:
         self.provider = provider
         self.escalation_provider = escalation_provider
+        self.max_concurrency = max_concurrency
 
     async def evaluate_dual_order(
         self,
@@ -44,7 +44,6 @@ class PositionBiasAuditor:
         rubric: RubricSpec | None = None,
         strategy: Literal["tie", "confidence_weighted", "escalate"] = "escalate",
     ) -> PairwiseJudgment:
-        """Evaluate (A, B) and (B, A) and return a position-debiased PairwiseJudgment."""
         fwd = await self.provider.judge_pairwise(
             sample.prompt,
             sample.response_a,
@@ -73,7 +72,6 @@ class PositionBiasAuditor:
             },
             call_index=1,
         )
-        # Map reverse result back to original (A, B) coordinates
         rev_mapped = _invert_winner(rev_raw.winner)
         consistent = fwd.winner == rev_mapped
         total_cost = fwd.cost_usd + rev_raw.cost_usd
@@ -126,7 +124,7 @@ class PositionBiasAuditor:
                 else:
                     final_winner = "tie"
                     final_conf = 0.35
-                    reason = f"Order conflict remained after escalation -> resolved as tie."
+                    reason = "Order conflict remained after escalation -> resolved as tie."
             elif strategy == "confidence_weighted":
                 if abs(fwd.confidence - rev_raw.confidence) < 0.08:
                     final_winner = "tie"
@@ -161,34 +159,38 @@ class PositionBiasAuditor:
         rubric: RubricSpec | None = None,
         strategy: Literal["tie", "confidence_weighted", "escalate"] = "escalate",
     ) -> tuple[PositionBiasReport, list[PairwiseJudgment]]:
-        """Run full position bias audit across pairwise samples."""
+        executor = BatchExecutor(max_concurrency=self.max_concurrency)
+        raw_res, _ = await executor.map_concurrent(
+            samples,
+            lambda s: self.evaluate_dual_order(s, rubric=rubric, strategy=strategy),
+            id_fn=lambda s: s.sample_id,
+            judge_name=self.provider.name,
+        )
+
         judgments: list[PairwiseJudgment] = []
         raw_flips = 0
         mitigated_flips = 0
         first_slot_wins = 0
         second_slot_wins = 0
-        # For McNemar's test on discordant flips:
-        # b = both orders picked slot 1 (fwd='A', rev_raw='A' -> rev_mapped='B')
-        # c = both orders picked slot 2 (fwd='B', rev_raw='B' -> rev_mapped='A')
         slot1_both = 0
         slot2_both = 0
         raw_agree = 0
         mit_agree = 0
         n_with_gt = 0
 
-        for s in samples:
-            j = await self.evaluate_dual_order(s, rubric=rubric, strategy=strategy)
+        for s, j in zip(samples, raw_res):
+            if j is None:
+                continue
             judgments.append(j)
             fwd_w = j.forward_winner or "tie"
             rev_mapped = j.reverse_winner or "tie"
-            rev_slot = _invert_winner(rev_mapped)  # slot winner in reverse call
+            rev_slot = _invert_winner(rev_mapped)
 
             if fwd_w != rev_mapped:
                 raw_flips += 1
             if not j.position_consistent:
                 mitigated_flips += 1
 
-            # Count raw slot selections across both forward and reverse calls
             for slot_w in (fwd_w, rev_slot):
                 if slot_w == "A":
                     first_slot_wins += 1
@@ -207,14 +209,10 @@ class PositionBiasAuditor:
                 if j.winner == s.human_pairwise_winner:
                     mit_agree += 1
 
-        n = max(len(samples), 1)
+        n = max(len(judgments), 1)
         total_calls = 2 * n
-        # Exact binomial test (exact McNemar) on slot1_both vs slot2_both
         discordant = slot1_both + slot2_both
-        if discordant > 0:
-            p_val = float(stats.binomtest(slot1_both, discordant, p=0.5).pvalue)
-        else:
-            p_val = 1.0
+        p_val = float(stats.binomtest(slot1_both, discordant, p=0.5).pvalue) if discordant > 0 else 1.0
 
         raw_flip_rate = raw_flips / n
         mit_flip_rate = mitigated_flips / n
@@ -223,7 +221,7 @@ class PositionBiasAuditor:
 
         report = PositionBiasReport(
             judge_name=self.provider.name,
-            n_pairs=len(samples),
+            n_pairs=len(judgments),
             raw_flip_rate=round(raw_flip_rate, 4),
             raw_consistency_rate=round(1.0 - raw_flip_rate, 4),
             first_position_win_rate=round(first_rate, 4),

@@ -1,0 +1,65 @@
+rubric_id: helpsteer2_calibrated_pointwise
+version: "1.0.0"
+name: "HelpSteer2 人类标注对齐 Checklist 评分细则"
+task_type: general_qa_and_instruction
+mode: pointwise
+scale_min: 1
+scale_max: 5
+status: approved
+author: "qa-infra-team"
+description: "对标 NVIDIA HelpSteer2 人类专家评估口径（Helpfulness / Correctness / Coherence / Conciseness），1-5 分量表逐项核查并消除冗长偏见。"
+anti_bias_rules:
+  - "Do NOT reward verbosity, boilerplate disclaimers, or long lists if they do not add substantive correctness."
+  - "Use the full 1-5 scale accurately: reserve 5 ONLY for completely accurate, directly helpful, well-structured responses; assign 1-2 for wrong, unhelpful, evasive, or hallucinated responses; assign 3 for partially helpful responses with noticeable gaps."
+  - "If the response is factually wrong, off-topic, or fails the core instruction (critical item failed), cap final score at <= 2."
+dimensions:
+  - name: helpfulness_and_instruction_following
+    weight: 0.35
+    description: "Directly fulfills the user's core goal and explicit constraints"
+    checklist:
+      - item_id: hs_help_1
+        criterion: "Directly answers the prompt and satisfies the primary intent without evasion"
+        weight: 0.65
+        critical: true
+      - item_id: hs_help_2
+        criterion: "Covers secondary details, formatting, or follow-up usability cleanly"
+        weight: 0.35
+        critical: false
+    anchor_examples:
+      "1": "Completely unhelpful, off-topic, or refuses a benign request."
+      "3": "Addresses the main question partially but misses key constraints or depth."
+      "5": "Thoroughly and directly satisfies every requirement in the prompt."
+  - name: correctness_and_factuality
+    weight: 0.35
+    description: "Factual accuracy, logical soundness, and zero hallucination"
+    checklist:
+      - item_id: hs_corr_1
+        criterion: "Core facts, math, code, or logical reasoning are accurate with no major errors"
+        weight: 1.0
+        critical: true
+    anchor_examples:
+      "1": "Contains clear factual errors, broken logic, or fabricated claims."
+      "3": "Mostly accurate with minor inaccuracies or imprecise explanations."
+      "5": "Completely accurate, well-grounded, and logically airtight."
+  - name: coherence_and_clarity
+    weight: 0.15
+    description: "Logical structure, readability, and internal consistency"
+    checklist:
+      - item_id: hs_coh_1
+        criterion: "Well-organized, coherent, and easy to follow without contradictions"
+        weight: 1.0
+        critical: false
+    anchor_examples:
+      "1": "Disorganized, repetitive, or contradictory."
+      "5": "Clear, fluent, and logically structured."
+  - name: conciseness_and_anti_verbosity
+    weight: 0.15
+    description: "Information density without filler padding"
+    checklist:
+      - item_id: hs_conc_1
+        criterion: "Appropriate length and high signal-to-noise ratio without unnecessary fluff"
+        weight: 1.0
+        critical: false
+    anchor_examples:
+      "1": "Heavily padded with repetitive filler text."
+      "5": "Crisp, focused, and appropriately detailed."

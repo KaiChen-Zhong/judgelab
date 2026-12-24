@@ -1,4 +1,4 @@
-"""3-Tier Cascaded Judge Router, Confidence Estimation, and Pareto Threshold Optimizer."""
+"""Concurrent 3-Tier Cascaded Judge Router (with Rubric-Contradiction & Parse-Error Fallback) & Pareto Optimizer."""
 
 from __future__ import annotations
 
@@ -18,11 +18,12 @@ from judgelab.models import (
     RubricSpec,
 )
 from judgelab.providers.base import BaseJudgeProvider
+from judgelab.runtime.executor import BatchExecutor, JudgeParseError
 from judgelab.storage import JudgeLabStorage
 
 
 class ConfidenceEstimator:
-    """Computes Judge confidence via logprob margin/entropy or K-sample self-consistency."""
+    """Computes Judge confidence via logprob margin/entropy, rubric-contradiction, or K-sample self-consistency."""
 
     @staticmethod
     async def judge_with_self_consistency(
@@ -36,7 +37,6 @@ class ConfidenceEstimator:
         candidate_family: str = "unknown",
         metadata: dict | None = None,
     ) -> PointwiseJudgment:
-        """Sample K times (temperature=0.3) and combine variance + logprob into unified confidence."""
         samples: list[PointwiseJudgment] = []
         for idx in range(max(1, k_samples)):
             j = await provider.judge_pointwise(
@@ -71,6 +71,7 @@ class ConfidenceEstimator:
             confidence=combined_conf,
             logprob_margin=samples[0].logprob_margin,
             logprob_entropy=samples[0].logprob_entropy,
+            rubric_contradiction=any(s.rubric_contradiction for s in samples),
             checklist_pass=samples[0].checklist_pass,
             reasoning=f"Self-consistency (K={k_samples}, scores={scores}, std={std_score:.2f}) -> {majority_score}",
             input_tokens=sum(s.input_tokens for s in samples),
@@ -82,10 +83,10 @@ class ConfidenceEstimator:
 
 class CascadeRouter:
     """
-    Routes evaluations through 3 tiers:
-      - Tier 1 (Small/Fast Judge): accepts if confidence >= tau_tier2 and not high_stakes
-      - Tier 2 (Strong Judge): handles escalated uncertain cases; accepts if confidence >= tau_human
-      - Tier 3 (HITL Queue): captures remaining low-confidence / high-stakes items for human review
+    Concurrent 3-Tier Cascade Router:
+      - Tier 1 (Small/Fast Judge): accepts if confidence >= tau_tier2, no rubric contradiction, and not high_stakes
+      - Tier 2 (Strong Judge): handles low-confidence, rubric-contradiction, parse-error fallback, and high_stakes cases
+      - Tier 3 (HITL Queue): captures remaining uncertain / contradictory / safety-critical items for human adjudication
     """
 
     def __init__(
@@ -96,6 +97,7 @@ class CascadeRouter:
         tau_tier2: float = 0.62,
         tau_human: float = 0.42,
         self_consistency_k: int = 1,
+        max_concurrency: int = 16,
         storage: JudgeLabStorage | None = None,
     ) -> None:
         self.tier1 = tier1_provider
@@ -103,6 +105,7 @@ class CascadeRouter:
         self.tau_tier2 = tau_tier2
         self.tau_human = tau_human
         self.self_consistency_k = self_consistency_k
+        self.max_concurrency = max_concurrency
         self.storage = storage
 
     async def judge_single(
@@ -115,22 +118,41 @@ class CascadeRouter:
     ) -> CascadeDecision:
         meta = {
             "true_score": sample.human_score_a,
+            "annotator_scores": sample.human_annotator_scores,
             "difficulty": sample.difficulty,
             "domain": sample.domain,
         }
-        j1 = await ConfidenceEstimator.judge_with_self_consistency(
-            self.tier1,
-            sample.prompt,
-            sample.response_a,
-            k_samples=self.self_consistency_k,
-            rubric=rubric,
-            sample_id=sample.sample_id,
-            candidate_family=sample.model_family_a,
-            metadata=meta,
-        )
+        t1_failed = False
+        try:
+            j1 = await ConfidenceEstimator.judge_with_self_consistency(
+                self.tier1,
+                sample.prompt,
+                sample.response_a,
+                k_samples=self.self_consistency_k,
+                rubric=rubric,
+                sample_id=sample.sample_id,
+                candidate_family=sample.model_family_a,
+                metadata=meta,
+            )
+        except JudgeParseError:
+            # Tier-1 structured parse failure automatically escalates to Tier-2!
+            t1_failed = True
+            j1 = PointwiseJudgment(
+                sample_id=sample.sample_id,
+                judge_name=self.tier1.name,
+                score=3,
+                raw_score=3.0,
+                confidence=0.0,
+                parse_failed=True,
+                reasoning="Tier-1 parse error -> escalated to Tier-2",
+            )
 
-        # Tier-1 fast path
-        if j1.confidence >= self.tau_tier2 and not sample.high_stakes:
+        if (
+            not t1_failed
+            and j1.confidence >= self.tau_tier2
+            and not j1.rubric_contradiction
+            and not sample.high_stakes
+        ):
             return CascadeDecision(
                 sample_id=sample.sample_id,
                 final_score=j1.score,
@@ -140,23 +162,45 @@ class CascadeRouter:
                 total_cost_usd=j1.cost_usd,
             )
 
-        reason = (
-            "high_stakes_safety_flag"
-            if sample.high_stakes
-            else f"tier1_low_confidence ({j1.confidence:.2f} < {self.tau_tier2:.2f})"
-        )
-        j2 = await self.tier2.judge_pointwise(
-            sample.prompt,
-            sample.response_a,
-            rubric=rubric,
-            sample_id=sample.sample_id,
-            candidate_family=sample.model_family_a,
-            metadata=meta,
-        )
+        if t1_failed:
+            reason = "tier1_parse_failure_fallback"
+        elif sample.high_stakes:
+            reason = "high_stakes_safety_flag"
+        elif j1.rubric_contradiction:
+            reason = "tier1_rubric_holistic_contradiction"
+        else:
+            reason = f"tier1_low_confidence ({j1.confidence:.2f} < {self.tau_tier2:.2f})"
+
+        try:
+            j2 = await self.tier2.judge_pointwise(
+                sample.prompt,
+                sample.response_a,
+                rubric=rubric,
+                sample_id=sample.sample_id,
+                candidate_family=sample.model_family_a,
+                metadata=meta,
+            )
+            t2_failed = False
+        except JudgeParseError:
+            t2_failed = True
+            j2 = PointwiseJudgment(
+                sample_id=sample.sample_id,
+                judge_name=self.tier2.name,
+                score=j1.score,
+                raw_score=j1.raw_score,
+                confidence=0.0,
+                parse_failed=True,
+                reasoning="Tier-2 parse failure -> escalated to HITL",
+            )
+
         total_cost = round(j1.cost_usd + j2.cost_usd, 7)
 
-        # Tier-2 accepted
-        if j2.confidence >= self.tau_human and not (sample.high_stakes and j2.confidence < 0.75):
+        if (
+            not t2_failed
+            and j2.confidence >= self.tau_human
+            and not j2.rubric_contradiction
+            and not (sample.high_stakes and j2.confidence < 0.78)
+        ):
             return CascadeDecision(
                 sample_id=sample.sample_id,
                 final_score=j2.score,
@@ -169,9 +213,14 @@ class CascadeRouter:
                 total_cost_usd=total_cost,
             )
 
-        # Tier-3 HITL escalation
         hitl_reason = (
-            f"{reason}; tier2_uncertain ({j2.confidence:.2f} < {self.tau_human:.2f})"
+            f"{reason}; tier2_parse_failure"
+            if t2_failed
+            else (
+                f"{reason}; tier2_rubric_contradiction"
+                if j2.rubric_contradiction
+                else f"{reason}; tier2_uncertain ({j2.confidence:.2f} < {self.tau_human:.2f})"
+            )
         )
         if enqueue_hitl and self.storage is not None:
             item = HITLItem(
@@ -210,32 +259,50 @@ class CascadeRouter:
         enqueue_hitl: bool = True,
         simulate_human_on_tier3: bool = True,
     ) -> tuple[CascadeSummary, list[CascadeDecision]]:
-        decisions: list[CascadeDecision] = []
-        tier2_only_scores: list[int] = []
-        tier2_only_cost = 0.0
-        human_scores: list[int] = []
+        executor = BatchExecutor(max_concurrency=self.max_concurrency, storage=self.storage, use_cache=False)
 
-        for s in samples:
-            dec = await self.judge_single(
+        raw_decisions, telemetry = await executor.map_concurrent(
+            samples,
+            lambda s: self.judge_single(
                 s,
                 rubric=rubric,
                 enqueue_hitl=enqueue_hitl,
                 simulate_human_on_tier3=simulate_human_on_tier3,
-            )
-            decisions.append(dec)
-            human_scores.append(s.human_score_a)
+            ),
+            id_fn=lambda s: s.sample_id,
+            judge_name=f"{self.tier1.name}->{self.tier2.name}",
+        )
 
-            # Compute Tier-2-only baseline for exact cost & κ comparison
-            t2_base = await self.tier2.judge_pointwise(
+        # Concurrently compute Tier-2-only baseline for exact cost & κ comparison
+        async def _t2_base(s: GoldenSample) -> PointwiseJudgment:
+            return await self.tier2.judge_pointwise(
                 s.prompt,
                 s.response_a,
                 rubric=rubric,
                 sample_id=s.sample_id,
                 candidate_family=s.model_family_a,
-                metadata={"true_score": s.human_score_a, "difficulty": s.difficulty},
+                metadata={
+                    "true_score": s.human_score_a,
+                    "annotator_scores": s.human_annotator_scores,
+                    "difficulty": s.difficulty,
+                },
             )
-            tier2_only_scores.append(t2_base.score)
-            tier2_only_cost += t2_base.cost_usd
+
+        t2_raw, _ = await executor.map_concurrent(
+            samples, _t2_base, id_fn=lambda s: s.sample_id, judge_name=self.tier2.name
+        )
+
+        decisions: list[CascadeDecision] = []
+        human_scores: list[int] = []
+        tier2_only_scores: list[int] = []
+        tier2_only_cost = 0.0
+        for s, dec, t2_j in zip(samples, raw_decisions, t2_raw):
+            if dec is None or t2_j is None:
+                continue
+            decisions.append(dec)
+            human_scores.append(s.human_score_a)
+            tier2_only_scores.append(t2_j.score)
+            tier2_only_cost += t2_j.cost_usd
 
         n = max(len(decisions), 1)
         t1_cnt = sum(1 for d in decisions if d.final_tier == "tier1")
@@ -267,16 +334,18 @@ class CascadeRouter:
             cascade_total_cost_usd=round(cascade_cost, 6),
             tier2_only_total_cost_usd=round(tier2_only_cost, 6),
             cost_reduction_pct=round(cost_red_pct, 2),
+            telemetry=telemetry,
         )
         return summary, decisions
 
 
 class ThresholdOptimizer:
-    """Sweeps (tau_tier2, tau_human) on calibration data to produce the Cost-vs-Agreement Pareto Frontier."""
+    """Sweeps (tau_tier2, tau_human) concurrently to compute the Cost-vs-Agreement Pareto Frontier."""
 
-    def __init__(self, tier1: BaseJudgeProvider, tier2: BaseJudgeProvider) -> None:
+    def __init__(self, tier1: BaseJudgeProvider, tier2: BaseJudgeProvider, max_concurrency: int = 16) -> None:
         self.tier1 = tier1
         self.tier2 = tier2
+        self.max_concurrency = max_concurrency
 
     async def optimize(
         self,
@@ -284,44 +353,45 @@ class ThresholdOptimizer:
         *,
         rubric: RubricSpec | None = None,
         tau_tier2_grid: Sequence[float] = (0.35, 0.45, 0.55, 0.62, 0.70, 0.78, 0.85),
-        tau_human: float = 0.40,
+        tau_human: float = 0.42,
     ) -> list[ParetoPoint]:
-        # Precompute Tier-1 and Tier-2 judgments once for fast grid search
-        t1_list: list[PointwiseJudgment] = []
-        t2_list: list[PointwiseJudgment] = []
-        y_true: list[int] = []
-        for s in samples:
-            meta = {"true_score": s.human_score_a, "difficulty": s.difficulty}
-            t1_list.append(
-                await self.tier1.judge_pointwise(
-                    s.prompt, s.response_a, rubric=rubric, sample_id=s.sample_id,
-                    candidate_family=s.model_family_a, metadata=meta,
-                )
-            )
-            t2_list.append(
-                await self.tier2.judge_pointwise(
-                    s.prompt, s.response_a, rubric=rubric, sample_id=s.sample_id,
-                    candidate_family=s.model_family_a, metadata=meta,
-                )
-            )
-            y_true.append(s.human_score_a)
+        executor = BatchExecutor(max_concurrency=self.max_concurrency)
 
-        t2_only_cost = sum(j.cost_usd for j in t2_list) or 1e-9
+        async def _eval_pair(s: GoldenSample) -> tuple[GoldenSample, PointwiseJudgment, PointwiseJudgment]:
+            meta = {
+                "true_score": s.human_score_a,
+                "annotator_scores": s.human_annotator_scores,
+                "difficulty": s.difficulty,
+            }
+            j1 = await self.tier1.judge_pointwise(
+                s.prompt, s.response_a, rubric=rubric, sample_id=s.sample_id,
+                candidate_family=s.model_family_a, metadata=meta,
+            )
+            j2 = await self.tier2.judge_pointwise(
+                s.prompt, s.response_a, rubric=rubric, sample_id=s.sample_id,
+                candidate_family=s.model_family_a, metadata=meta,
+            )
+            return s, j1, j2
+
+        raw, _ = await executor.map_concurrent(samples, _eval_pair, id_fn=lambda s: s.sample_id, judge_name="pareto-sweep")
+        valid = [r for r in raw if r is not None]
+        y_true = [s.human_score_a for s, _, _ in valid]
+        t2_only_cost = sum(j2.cost_usd for _, _, j2 in valid) or 1e-9
         points: list[ParetoPoint] = []
-        n = max(len(samples), 1)
+        n = max(len(valid), 1)
 
         for tau in tau_tier2_grid:
             preds: list[int] = []
             cost = 0.0
             c1 = c2 = c3 = 0
-            for s, j1, j2 in zip(samples, t1_list, t2_list):
-                if j1.confidence >= tau and not s.high_stakes:
+            for s, j1, j2 in valid:
+                if j1.confidence >= tau and not j1.rubric_contradiction and not s.high_stakes:
                     preds.append(j1.score)
                     cost += j1.cost_usd
                     c1 += 1
                 else:
                     cost += j1.cost_usd + j2.cost_usd
-                    if j2.confidence >= tau_human and not (s.high_stakes and j2.confidence < 0.75):
+                    if j2.confidence >= tau_human and not j2.rubric_contradiction and not (s.high_stakes and j2.confidence < 0.78):
                         preds.append(j2.score)
                         c2 += 1
                     else:
@@ -342,7 +412,6 @@ class ThresholdOptimizer:
                 )
             )
 
-        # Mark Pareto-optimal points (maximize both cost_reduction_pct and cohen_kappa_quadratic)
         for i, p in enumerate(points):
             dominated = any(
                 (q.cost_reduction_pct >= p.cost_reduction_pct and q.cohen_kappa_quadratic >= p.cohen_kappa_quadratic)

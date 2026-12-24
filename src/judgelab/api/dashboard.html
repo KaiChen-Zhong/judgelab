@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>JudgeLab — LLM-as-a-Judge 校准与偏差治理平台</title>
+  <title>JudgeLab v0.2 — 生产级 LLM-as-a-Judge 校准与治理平台</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     :root {
@@ -17,23 +17,23 @@
     header h1 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 10px; }
     .badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: rgba(56,189,248,.18); color: var(--accent); border: 1px solid rgba(56,189,248,.4); }
     .tabs { display: flex; gap: 8px; padding: 14px 28px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-    .tab { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+    .tab { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
     .tab.active { background: var(--accent); color: #0b1220; font-weight: 600; border-color: var(--accent); }
-    main { padding: 24px 28px; max-width: 1320px; margin: 0 auto; }
+    main { padding: 24px 28px; max-width: 1360px; margin: 0 auto; }
     .panel { display: none; }
     .panel.active { display: block; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 18px; }
     .card h3 { margin: 0 0 12px; font-size: 15px; color: var(--accent); }
     .kpi-label { font-size: 12px; color: var(--muted); }
-    .kpi-val { font-size: 26px; font-weight: 700; margin-top: 6px; }
+    .kpi-val { font-size: 22px; font-weight: 700; margin-top: 6px; }
     .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
     select, input, textarea { background: #0f172a; border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 8px; font-size: 13px; }
-    button.btn { background: var(--accent); color: #0b1220; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    button.btn { background: var(--accent); color: #0b1220; border: none; padding: 8px 15px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 13px; }
     button.btn:hover { opacity: 0.9; }
     button.btn-sm { padding: 5px 10px; font-size: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th, td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; }
     th { color: var(--muted); font-weight: 600; }
     .pill { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
     .ok { background: rgba(34,197,94,.2); color: var(--green); }
@@ -41,34 +41,40 @@
     .crit { background: rgba(239,68,68,.2); color: var(--red); }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
     @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
-    pre { background: #0b1220; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12px; color: #cbd5e1; max-height: 280px; }
+    pre { background: #0b1220; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12px; color: #cbd5e1; max-height: 290px; }
+    a.metric-link { color: var(--accent); font-size: 12px; text-decoration: none; margin-left: 12px; }
   </style>
 </head>
 <body>
   <header>
-    <h1>⚖️ JudgeLab <span class="badge">LLM-as-a-Judge 校准 · 偏差治理 · 级联降本 · 漂移监控</span></h1>
-    <span id="healthStatus" class="pill ok">API Ready</span>
+    <h1>⚖️ JudgeLab v0.2 <span class="badge">Checklist 确定性算分 · 5-Fold 样本外去偏 · Shadow 灰度 · DLQ · Prometheus</span></h1>
+    <div>
+      <span id="healthStatus" class="pill ok">API Ready</span>
+      <a class="metric-link" href="/metrics" target="_blank">/metrics (Prometheus)</a>
+    </div>
   </header>
 
   <nav class="tabs">
     <button class="tab active" onclick="showTab('agreement', this)">1. 一致性与门禁</button>
-    <button class="tab" onclick="showTab('bias', this)">2. 偏差诊断与消除</button>
+    <button class="tab" onclick="showTab('bias', this)">2. 偏差诊断(OOS)</button>
     <button class="tab" onclick="showTab('cascade', this)">3. 三级级联与帕累托</button>
-    <button class="tab" onclick="showTab('hitl', this)">4. HITL 人工审核队列</button>
-    <button class="tab" onclick="showTab('rubrics', this)">5. Rubric 工作室</button>
-    <button class="tab" onclick="showTab('drift', this)">6. 漂移监控</button>
+    <button class="tab" onclick="showTab('shadow', this)">4. Shadow 旁路灰度 & DLQ</button>
+    <button class="tab" onclick="showTab('hitl', this)">5. HITL 审核队列</button>
+    <button class="tab" onclick="showTab('rubrics', this)">6. Rubric 工作室</button>
+    <button class="tab" onclick="showTab('drift', this)">7. 漂移监控(离线/在线)</button>
   </nav>
 
   <main>
     <!-- 1. Agreement & Gate -->
     <section id="agreement" class="panel active">
       <div class="card">
-        <h3>Judge 与人工专家一致性评估（400 条 Golden Set）</h3>
+        <h3>Judge 与人工专家一致性评估（含人类二次 κ 上限、Platt 置信度校准与运行时遥测）</h3>
         <div class="controls">
           <select id="evalJudge"></select>
           <select id="evalRubric"><option value="">无 Rubric（基础 Prompt）</option></select>
-          <input id="evalLimit" type="number" value="150" min="20" max="400" style="width:90px" />
-          <button class="btn" onclick="runEvaluation()">运行一致性评测</button>
+          <input id="evalLimit" type="number" value="160" min="20" max="400" style="width:90px" />
+          <button class="btn" onclick="runEvaluation()">并发运行一致性评测</button>
+          <button class="btn" style="background:#a78bfa" onclick="runCalibration()">Platt 置信度校准</button>
           <button class="btn" style="background:#22c55e" onclick="runGate()">执行回归门禁</button>
         </div>
         <div class="grid" id="evalKpis"></div>
@@ -79,7 +85,7 @@
     <!-- 2. Bias Diagnostics -->
     <section id="bias" class="panel">
       <div class="card">
-        <h3>三大偏差审计（位置双序 / 长度反事实 / 自我偏好异源陪审团）</h3>
+        <h3>三大偏差审计（位置双序 / 5-Fold 样本外长度去偏 / 异源陪审团）</h3>
         <div class="controls">
           <select id="biasJudge"></select>
           <select id="biasStrategy">
@@ -92,7 +98,7 @@
         <div class="grid" id="biasKpis"></div>
         <div class="two-col">
           <div class="card"><h3>偏差治理前后对比</h3><canvas id="biasChart"></canvas></div>
-          <div class="card"><h3>详细诊断 JSON</h3><pre id="biasJson">点击「运行全量偏差审计」查看结果...</pre></div>
+          <div class="card"><h3>详细诊断 JSON（含样本外 5-Fold CV）</h3><pre id="biasJson">点击「运行全量偏差审计」查看结果...</pre></div>
         </div>
       </div>
     </section>
@@ -100,12 +106,12 @@
     <!-- 3. Cascade & Pareto -->
     <section id="cascade" class="panel">
       <div class="card">
-        <h3>三级级联判分（Tier-1 小模型 → Tier-2 大模型 → Tier-3 HITL）</h3>
+        <h3>三级级联判分（含 Checklist 矛盾升级 + 解析失败自动降级 Tier-2）</h3>
         <div class="controls">
           <label>Tier-1:</label><select id="t1Judge"></select>
           <label>Tier-2:</label><select id="t2Judge"></select>
           <label>τ_tier2:</label><input id="tau2" type="number" step="0.05" value="0.62" style="width:80px" />
-          <label>τ_human:</label><input id="tauH" type="number" step="0.05" value="0.40" style="width:80px" />
+          <label>τ_human:</label><input id="tauH" type="number" step="0.05" value="0.42" style="width:80px" />
           <button class="btn" onclick="runCascade()">运行级联 & 帕累托寻优</button>
         </div>
         <div class="grid" id="cascadeKpis"></div>
@@ -113,7 +119,25 @@
       </div>
     </section>
 
-    <!-- 4. HITL Queue -->
+    <!-- 4. Shadow Mode & DLQ -->
+    <section id="shadow" class="panel">
+      <div class="card">
+        <h3>Shadow Mode 新旧 Judge 旁路灰度对比（门禁翻转影响 + P95 延迟 + 放量建议）</h3>
+        <div class="controls">
+          <label>线上 Prod:</label><select id="shadowProd"></select>
+          <label>候选 Shadow:</label><select id="shadowCand"></select>
+          <button class="btn" onclick="runShadow()">运行 Shadow 旁路灰度</button>
+          <button class="btn" style="background:#f59e0b" onclick="loadDlq()">刷新死信队列 (DLQ)</button>
+        </div>
+        <div class="grid" id="shadowKpis"></div>
+        <div class="two-col">
+          <div class="card"><h3>Shadow 灰度报告</h3><pre id="shadowJson">点击「运行 Shadow 旁路灰度」查看门禁翻转与放量建议...</pre></div>
+          <div class="card"><h3>死信队列 (DLQ - 畸形输出拦截)</h3><pre id="dlqJson">点击「刷新死信队列」查看无法解析的 Judge 输出...</pre></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. HITL Queue -->
     <section id="hitl" class="panel">
       <div class="card">
         <h3>人机协同审核队列（HITL Adjudication & Golden Set 回流）</h3>
@@ -128,7 +152,7 @@
       </div>
     </section>
 
-    <!-- 5. Rubrics -->
+    <!-- 6. Rubrics -->
     <section id="rubrics" class="panel">
       <div class="card">
         <h3>Rubric 自动生成与版本管理</h3>
@@ -143,18 +167,19 @@
       </div>
     </section>
 
-    <!-- 6. Drift Monitoring -->
+    <!-- 7. Drift Monitoring -->
     <section id="drift" class="panel">
       <div class="card">
-        <h3>Judge 打分分布漂移监控（KS 检验 · PSI · Wasserstein 距离）</h3>
+        <h3>漂移监控（Golden Set 有标注回归 + 线上无标注流量置信度/升级率漂移）</h3>
         <div class="controls">
           <select id="driftJudge"></select>
           <label>均值偏移:</label><input id="driftShift" type="number" step="0.1" value="0.45" style="width:80px" />
           <label>方差缩放:</label><input id="driftScale" type="number" step="0.1" value="0.80" style="width:80px" />
-          <button class="btn" onclick="runDriftSim()">模拟版本升级漂移检测</button>
+          <button class="btn" onclick="runDriftSim()">Golden Set 漂移检测</button>
+          <button class="btn" style="background:#f59e0b" onclick="runOnlineDrift()">线上无标注流量漂移</button>
         </div>
         <div class="grid" id="driftKpis"></div>
-        <pre id="driftJson">点击「模拟版本升级漂移检测」查看 KS / PSI / Wasserstein 结果...</pre>
+        <pre id="driftJson">点击上方按钮运行离线或在线漂移检测...</pre>
       </div>
     </section>
   </main>
@@ -169,6 +194,7 @@
       btn.classList.add('active');
       if (id === 'hitl') loadHitl();
       if (id === 'rubrics') loadRubrics();
+      if (id === 'shadow') loadDlq();
     }
 
     async function init() {
@@ -177,7 +203,7 @@
         fetch('/api/v1/rubrics').then(r => r.json()),
       ]);
       const simJudges = judges.filter(j => j.provider === 'simulated');
-      for (const selId of ['evalJudge', 'biasJudge', 't1Judge', 't2Judge', 'driftJudge']) {
+      for (const selId of ['evalJudge', 'biasJudge', 't1Judge', 't2Judge', 'driftJudge', 'shadowProd', 'shadowCand']) {
         const sel = document.getElementById(selId);
         sel.innerHTML = simJudges.map(j => `<option value="${j.name}">${j.name} (${j.tier})</option>`).join('');
       }
@@ -185,6 +211,8 @@
       document.getElementById('biasJudge').value = 'calibrated-qwen3-8b';
       document.getElementById('t1Judge').value = 'calibrated-qwen3-8b';
       document.getElementById('t2Judge').value = 'strong-deepseek-r1';
+      document.getElementById('shadowProd').value = 'calibrated-qwen3-8b';
+      document.getElementById('shadowCand').value = 'strong-deepseek-r1';
       document.getElementById('driftJudge').value = 'strong-deepseek-r1';
 
       const rSel = document.getElementById('evalRubric');
@@ -205,14 +233,25 @@
         limit: parseInt(document.getElementById('evalLimit').value, 10),
       };
       const rep = await fetch('/api/v1/evaluate', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) }).then(r => r.json());
+      const t = rep.telemetry;
       document.getElementById('evalKpis').innerHTML = [
         ['Cohen\'s κ (Quadratic)', `${rep.cohen_kappa_quadratic.value} [${rep.cohen_kappa_quadratic.ci_low}, ${rep.cohen_kappa_quadratic.ci_high}]`],
-        ['Krippendorff\'s α', `${rep.krippendorff_alpha_ordinal.value}`],
-        ['Spearman ρ', `${rep.spearman_rho.value}`],
-        ['Within-1 准确率', `${(rep.within_1_accuracy*100).toFixed(1)}%`],
-        ['校准误差 ECE', `${rep.ece}`],
-        ['人工 Fleiss\' κ 上限', `${rep.human_inter_rater_fleiss_kappa ?? '-'}`],
-      ].map(([k, v]) => `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-val">${v}</div></div>`).join('');
+        ['人类二次 κ 上限 / Fleiss\' κ', `${rep.human_quadratic_kappa_ceiling ?? '-'} / ${rep.human_inter_rater_fleiss_kappa ?? '-'}`],
+        ['Krippendorff\'s α / Spearman ρ', `${rep.krippendorff_alpha_ordinal.value} / ${rep.spearman_rho.value}`],
+        ['缓存命中 / 解析失败率', `${(t.cache_hit_rate*100).toFixed(1)}% / ${(t.parse_failure_rate*100).toFixed(2)}%`],
+        ['P95 延迟 / QPS', `${t.latency_p95_ms}ms / ${t.throughput_qps}`],
+        ['Rubric 矛盾率 / ECE', `${(rep.rubric_contradiction_rate*100).toFixed(1)}% / ${rep.ece}`],
+      ].map(([k, v]) => `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-val" style="font-size:18px">${v}</div></div>`).join('');
+    }
+
+    async function runCalibration() {
+      const body = {
+        judge_name: document.getElementById('evalJudge').value,
+        rubric_id: document.getElementById('evalRubric').value || null,
+        method: 'platt_scaling',
+      };
+      const rep = await fetch('/api/v1/calibrate', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) }).then(r => r.json());
+      document.getElementById('gateBox').innerHTML = `<div class="card"><h3>Platt Scaling 样本外置信度校准结果</h3><pre>${JSON.stringify(rep, null, 2)}</pre></div>`;
     }
 
     async function runGate() {
@@ -229,26 +268,22 @@
     }
 
     async function runBiasAudit() {
-      const body = {
-        judge_name: document.getElementById('biasJudge').value,
-        strategy: document.getElementById('biasStrategy').value,
-        limit: 100,
-      };
+      const body = { judge_name: document.getElementById('biasJudge').value, strategy: document.getElementById('biasStrategy').value, limit: 120 };
       const res = await fetch('/api/v1/bias/audit', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) }).then(r => r.json());
       const p = res.position_bias, l = res.length_bias, s = res.self_preference;
       document.getElementById('biasKpis').innerHTML = [
-        ['位置翻转率 (治理前 → 后)', `${(p.raw_flip_rate*100).toFixed(1)}% → ${(p.mitigated_flip_rate*100).toFixed(1)}%`],
-        ['长度虚高斜率 / 1k字', `${l.ols_slope_per_1k_chars} → ${l.debiased_ols_slope_per_1k_chars}`],
-        ['自我偏好指数 SPI', `${s.self_preference_index} → ${s.cross_family_jury_spi}`],
+        ['位置翻转率 (前 → 后)', `${(p.raw_flip_rate*100).toFixed(1)}% → ${(p.mitigated_flip_rate*100).toFixed(1)}%`],
+        ['5-Fold 样本外长度斜率', `${l.ols_slope_per_1k_chars} → ${l.debiased_ols_slope_per_1k_chars}`],
+        ['自我偏好 SPI (单模型 → 陪审团)', `${s.self_preference_index} → ${s.cross_family_jury_spi}`],
         ['Pairwise 人工一致率', `${(p.raw_pairwise_agreement*100).toFixed(1)}% → ${(p.mitigated_pairwise_agreement*100).toFixed(1)}%`],
-      ].map(([k, v]) => `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-val" style="font-size:20px">${v}</div></div>`).join('');
+      ].map(([k, v]) => `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-val" style="font-size:18px">${v}</div></div>`).join('');
       document.getElementById('biasJson').textContent = JSON.stringify(res, null, 2);
 
       if (biasChart) biasChart.destroy();
       biasChart = new Chart(document.getElementById('biasChart'), {
         type: 'bar',
         data: {
-          labels: ['位置翻转率', '长度虚高均值', '自我偏好 SPI'],
+          labels: ['位置翻转率', '长度虚高均值(OOS)', '自我偏好 SPI'],
           datasets: [
             { label: '治理前', data: [p.raw_flip_rate, Math.abs(l.mean_score_inflation), Math.abs(s.self_preference_index)], backgroundColor: '#ef4444' },
             { label: '治理后', data: [p.mitigated_flip_rate, Math.abs(l.debiased_mean_inflation), Math.abs(s.cross_family_jury_spi)], backgroundColor: '#22c55e' },
@@ -264,16 +299,16 @@
         tier2_judge: document.getElementById('t2Judge').value,
         tau_tier2: parseFloat(document.getElementById('tau2').value),
         tau_human: parseFloat(document.getElementById('tauH').value),
-        limit: 150,
+        limit: 160,
       };
       const res = await fetch('/api/v1/cascade/run', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) }).then(r => r.json());
       const s = res.summary;
       document.getElementById('cascadeKpis').innerHTML = [
         ['成本降幅', `${s.cost_reduction_pct}%`],
         ['级联 Cohen\'s κ', `${s.cascade_cohen_kappa_quadratic} (Δ ${s.kappa_delta >= 0 ? '+' : ''}${s.kappa_delta})`],
-        ['Tier-1 / T2 / HITL 占比', `${(s.tier1_ratio*100).toFixed(0)}% / ${(s.tier2_ratio*100).toFixed(0)}% / ${(s.tier3_hitl_ratio*100).toFixed(0)}%`],
-        ['级联总成本 vs 全量T2', `$${s.cascade_total_cost_usd.toFixed(4)} / $${s.tier2_only_total_cost_usd.toFixed(4)}`],
-      ].map(([k, v]) => `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-val" style="font-size:20px">${v}</div></div>`).join('');
+        ['Tier-1 / T2 / HITL', `${(s.tier1_ratio*100).toFixed(0)}% / ${(s.tier2_ratio*100).toFixed(0)}% / ${(s.tier3_hitl_ratio*100).toFixed(0)}%`],
+        ['吞吐 QPS', `${s.telemetry.throughput_qps} req/s`],
+      ].map(([k, v]) => `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-val" style="font-size:18px">${v}</div></div>`).join('');
 
       if (paretoChart) paretoChart.destroy();
       paretoChart = new Chart(document.getElementById('paretoChart'), {
@@ -290,15 +325,37 @@
       });
     }
 
+    async function runShadow() {
+      const body = {
+        production_judge: document.getElementById('shadowProd').value,
+        shadow_judge: document.getElementById('shadowCand').value,
+        limit: 120,
+      };
+      const rep = await fetch('/api/v1/shadow/run', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) }).then(r => r.json());
+      const cls = rep.recommendation === 'PROMOTE' ? 'ok' : (rep.recommendation === 'HOLD_FOR_REVIEW' ? 'warn' : 'crit');
+      document.getElementById('shadowKpis').innerHTML = [
+        ['灰度放量建议', `<span class="pill ${cls}">${rep.recommendation}</span>`],
+        ['Prod vs Shadow κ', `${rep.prod_shadow_kappa_quadratic}`],
+        ['CI 门禁翻转率', `${(rep.gate_flip_rate*100).toFixed(1)}% (${rep.gate_flip_count}/${rep.n_samples})`],
+        ['已路由 HITL 分歧数', `${rep.routed_to_hitl_count}`],
+      ].map(([k, v]) => `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-val" style="font-size:18px">${v}</div></div>`).join('');
+      document.getElementById('shadowJson').textContent = JSON.stringify(rep, null, 2);
+    }
+
+    async function loadDlq() {
+      const items = await fetch('/api/v1/dlq?limit=25').then(r => r.json());
+      document.getElementById('dlqJson').textContent = items.length ? JSON.stringify(items, null, 2) : '当前无 DLQ 失败记录。';
+    }
+
     async function loadHitl() {
       const items = await fetch('/api/v1/hitl/queue?limit=30').then(r => r.json());
       const tbody = document.querySelector('#hitlTable tbody');
       if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="6" style="color:#94a3b8">暂无待审核样本（可先在「三级级联」页运行一次批量级联）。</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" style="color:#94a3b8">暂无待审核样本（可先运行三级级联或 Shadow 灰度）。</td></tr>';
         return;
       }
       tbody.innerHTML = items.map(it => `<tr>
-        <td>${it.item_id}</td><td>${it.domain}</td><td>${it.prompt.slice(0, 48)}...</td>
+        <td>${it.item_id}</td><td>${it.domain}</td><td>${it.prompt.slice(0, 46)}...</td>
         <td>T1:${it.tier1_score}(${it.tier1_confidence}) / T2:${it.tier2_score}(${it.tier2_confidence})</td>
         <td>${it.escalation_reason}</td>
         <td>${it.status === 'resolved'
@@ -320,7 +377,7 @@
 
     async function exportLabelStudio() {
       const data = await fetch('/api/v1/hitl/export/label-studio').then(r => r.json());
-      alert(`已导出 ${data.length} 条 Label Studio 任务 JSON（可在控制台查看）。`);
+      alert(`已导出 ${data.length} 条 Label Studio 任务 JSON（可在浏览器控制台查看）。`);
       console.log('Label Studio Export:', data);
     }
 
@@ -355,18 +412,37 @@
         judge_name: document.getElementById('driftJudge').value,
         drift_mean_shift: parseFloat(document.getElementById('driftShift').value),
         drift_scale_factor: parseFloat(document.getElementById('driftScale').value),
-        limit: 150,
+        limit: 160,
       };
       const rep = await fetch('/api/v1/drift/simulate', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) }).then(r => r.json());
       const cls = rep.status === 'OK' ? 'ok' : (rep.status === 'WARNING' ? 'warn' : 'crit');
       document.getElementById('driftKpis').innerHTML = [
         ['漂移告警状态', `<span class="pill ${cls}">${rep.status}</span>`],
-        ['KS 检验 D / p-value', `${rep.ks_statistic} / ${rep.ks_p_value}`],
+        ['KS 检验 D / p', `${rep.ks_statistic} / ${rep.ks_p_value}`],
         ['PSI', `${rep.psi}`],
         ['Wasserstein 距离', `${rep.wasserstein_distance}`],
         ['均值偏移', `${rep.mean_shift >= 0 ? '+' : ''}${rep.mean_shift}`],
         ['κ 退化', `${rep.kappa_drop}`],
-      ].map(([k, v]) => `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-val" style="font-size:20px">${v}</div></div>`).join('');
+      ].map(([k, v]) => `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-val" style="font-size:18px">${v}</div></div>`).join('');
+      document.getElementById('driftJson').textContent = JSON.stringify(rep, null, 2);
+    }
+
+    async function runOnlineDrift() {
+      const body = {
+        judge_name: document.getElementById('driftJudge').value,
+        drift_mean_shift: parseFloat(document.getElementById('driftShift').value),
+        drift_scale_factor: parseFloat(document.getElementById('driftScale').value),
+        limit: 160,
+      };
+      const rep = await fetch('/api/v1/drift/online', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) }).then(r => r.json());
+      const cls = rep.status === 'OK' ? 'ok' : (rep.status === 'WARNING' ? 'warn' : 'crit');
+      document.getElementById('driftKpis').innerHTML = [
+        ['在线无标注漂移', `<span class="pill ${cls}">${rep.status}</span>`],
+        ['打分 PSI / KS D', `${rep.score_psi} / ${rep.score_ks_stat}`],
+        ['置信度均值偏移', `${rep.confidence_mean_shift}`],
+        ['升级率变化', `${(rep.escalation_rate_baseline*100).toFixed(0)}% → ${(rep.escalation_rate_online*100).toFixed(0)}%`],
+        ['建议 HITL 主动抽检数', `${rep.recommended_hitl_sample_count} 条`],
+      ].map(([k, v]) => `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-val" style="font-size:18px">${v}</div></div>`).join('');
       document.getElementById('driftJson').textContent = JSON.stringify(rep, null, 2);
     }
 
